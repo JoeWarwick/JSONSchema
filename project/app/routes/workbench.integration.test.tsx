@@ -606,6 +606,37 @@ describe('Workbench integration - load unresolved $defs schema', () => {
     });
   });
 
+  it('updates the markup selector to match each loaded schema file', async () => {
+    render(<Workbench />);
+
+    const xmlToggle = screen.getByRole('radio', { name: 'XML' });
+    fireEvent.click(xmlToggle);
+    await waitFor(() => assertDom(xmlToggle, 'attribute', ['aria-checked', 'true'], false));
+
+    const schemaFileInput = document.querySelector('input[type="file"][accept^=".json,.xml"]') as HTMLInputElement | null;
+    assertBoolean(schemaFileInput, true, false);
+
+    fireEvent.change(schemaFileInput!, {
+      target: {
+        files: [new File(['{"type":"object"}'], 'user-profile.schema.json', { type: 'application/json' })],
+      },
+    });
+    await waitFor(() => {
+      assertDom(screen.getByRole('radio', { name: 'JSON' }), 'attribute', ['aria-checked', 'true'], false);
+    });
+
+    fireEvent.change(schemaFileInput!, {
+      target: {
+        files: [new File([
+          '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="profile" type="xs:string"/></xs:schema>',
+        ], 'profile.xsd', { type: 'application/xml' })],
+      },
+    });
+    await waitFor(() => {
+      assertDom(screen.getByRole('radio', { name: 'XML' }), 'attribute', ['aria-checked', 'true'], false);
+    });
+  });
+
   it('Save Intermediate includes definition maps in downloaded schema', async () => {
     const draft7WithDefinitions = {
       $schema: 'http://json-schema.org/draft-07/schema#',

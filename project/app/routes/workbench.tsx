@@ -1058,13 +1058,11 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
         const fileName = file.name.toLowerCase();
         if (fileName.endsWith('.xml') || fileName.endsWith('.xsd')) {
           lang = 'xml';
-          setMarkupLanguageState('xml');
-          localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'xml');
         } else if (fileName.endsWith('.yaml') || fileName.endsWith('.yml')) {
           lang = 'yaml';
-          setMarkupLanguageState('yaml');
-          localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'yaml');
         }
+        setMarkupLanguageState(lang);
+        localStorage.setItem(LANGUAGE_PREFERENCE_KEY, lang);
         
         const parsedSchema = parseMarkup(content, lang) as Record<string, unknown>;
         applySourceUpdate(parsedSchema);
@@ -1116,13 +1114,11 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
       let lang: MarkupLanguage = 'json';
       if (schemaUrl.endsWith('.xml') || schemaUrl.endsWith('.xsd')) {
         lang = 'xml';
-        setMarkupLanguageState('xml');
-        localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'xml');
       } else if (schemaUrl.endsWith('.yaml') || schemaUrl.endsWith('.yml')) {
         lang = 'yaml';
-        setMarkupLanguageState('yaml');
-        localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'yaml');
       }
+      setMarkupLanguageState(lang);
+      localStorage.setItem(LANGUAGE_PREFERENCE_KEY, lang);
       
       const data = parseMarkup(text, lang) as Record<string, unknown>;
       applySourceUpdate(data);
