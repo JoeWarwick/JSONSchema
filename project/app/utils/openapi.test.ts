@@ -6,6 +6,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { createWorkbench, exportWorkbench, importWorkbench, contentFingerprint } from '../state/workspace';
 import { emptyOpenApi, generateOpenApi, newApiEndpoint, OPENAPI_STORAGE_KEY, parseOpenApi, type ApiSource } from './openapi';
+import { importOpenApiDocument } from './openapi-import';
 import { snapshotApiSource } from './openapi-source';
 import { parseMarkup } from './markup';
 
@@ -84,6 +85,49 @@ describe('OpenAPI 3.1 generation', () => {
       paths: { '/messages': { post: { requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Request' } } } } } } },
     }, false);
     assertPartial(generateOpenApi(emptyOpenApi()), { openapi: '3.1.0', paths: {} }, false);
+  });
+
+  it('imports oddsschema OpenAPI metadata, operations, parameters and component schemas', () => {
+    const yaml = readFileSync(resolve(process.cwd(), 'public', 'schemas', 'oddsschema.yml'), 'utf8');
+    const bench = createWorkbench('yaml', 'odds', 'oddsschema.yml');
+    bench.entries['schema-sculptor-schema'] = JSON.stringify(parseMarkup(yaml, 'yaml'));
+    const imported = importOpenApiDocument(bench);
+    if (!imported) throw new Error('Expected oddsschema.yml to be recognized as an OpenAPI document.');
+
+    assertPartial(imported, {
+      title: 'The Odds API', apiVersion: '4', server: 'https://api.the-odds-api.com',
+    }, false);
+    assertLength(imported.source.proposals, 11, false);
+    assertLength(Object.keys(imported.source.schemas), 21, false);
+    assertPartial(imported.source.proposals[0], {
+      method: 'get', path: '/v4/sports', responseArray: true,
+      parameters: [
+        { name: 'apiKey', in: 'query', required: true },
+        { name: 'all', in: 'query', required: false },
+      ],
+    }, false);
+    const responseSchema = imported.source.proposals[0].responseSchema;
+    const responseSchemaValue = imported.source.schemas[responseSchema];
+    if (typeof responseSchemaValue === 'boolean') throw new Error('Expected an object response schema.');
+    assertEqual(responseSchemaValue.type, 'object', false, false);
+    assertContains(imported.source.diagnostics.join(' '), 'non-success responses');
+    const output = generateOpenApi({
+      ...emptyOpenApi(), title: imported.title, apiVersion: imported.apiVersion, server: imported.server,
+      description: imported.description, sources: [imported.source], endpoints: imported.source.proposals,
+    });
+    assertLength(Object.keys(output.paths as object), 11, false);
+    assertPartial(output, {
+      components: { schemas: { SportKey: { type: 'string' } } },
+    }, false);
+    const sportsOperation = (output.paths as Record<string, Record<string, { parameters: Array<{ name: string; in: string; required: boolean }> }>>)['/v4/sports'].get;
+    assertEqual(sportsOperation.parameters.some(parameter =>
+      parameter.name === 'apiKey' && parameter.in === 'query' && parameter.required), true, false, false);
+    const officialSchema = JSON.parse(readFileSync(resolve(process.cwd(), 'public', 'schemas', 'openapi-3.1.schema.json'), 'utf8'), (_key, value) =>
+      value?.$dynamicRef === '#meta' ? { $ref: '#/$defs/schema' } : value);
+    const validator = new Ajv2020({ strict: false, allErrors: true });
+    addFormats(validator);
+    const validate = validator.compile(officialSchema);
+    if (!validate(output)) throw new Error(JSON.stringify(validate.errors, null, 2));
   });
 
   it('normalizes legacy definitions, references, tuple arrays and dependencies without changing property names or example data', async () => {

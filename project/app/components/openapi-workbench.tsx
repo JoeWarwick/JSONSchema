@@ -3,6 +3,7 @@ import { useT } from '../i18n';
 import { AddWorkbenchContext, WorkbenchContext, useWorkbenchStorage, useWorkspaceDocuments } from '../state/workbench-context';
 import { createRequestForm } from '../utils/openapi-form';
 import { collectApiSchemas, emptyOpenApi, generateOpenApi, httpMethods, newApiEndpoint, OPENAPI_STORAGE_KEY, OPENAPI_TAB_KEY, parseOpenApi, type ApiEndpoint, type ApiSchema, type OpenApiDefinition } from '../utils/openapi';
+import { importOpenApiDocument } from '../utils/openapi-import';
 import { apiSourceRevision, snapshotApiSource } from '../utils/openapi-source';
 import { serializeMarkup } from '../utils/markup';
 import { Menubar, MenubarMenu, MenubarTrigger, MenubarContent, MenubarItem } from './ui/menubar/menubar';
@@ -56,11 +57,18 @@ export function OpenApiWorkbench({ fileMenu }: { fileMenu: ReactNode }) {
     request.current = controller;
     setLoading(true);
     try {
-      const snapshot = await snapshotApiSource(bench, existing?.format ?? format, controller.signal);
+      const imported = (existing?.format ?? format) === 'schema' ? importOpenApiDocument(bench) : null;
+      const snapshot = imported?.source ?? await snapshotApiSource(bench, existing?.format ?? format, controller.signal);
       if (controller.signal.aborted) return;
       collectApiSchemas([...definition.sources.filter(source => source.id !== refreshId), snapshot]);
       setDefinition(previous => ({
         ...previous,
+        ...(imported && !existing ? {
+          title: imported.title,
+          apiVersion: imported.apiVersion,
+          description: imported.description,
+          server: imported.server,
+        } : {}),
         sources: existing ? previous.sources.map(source => source.id === refreshId ? { ...snapshot, id: source.id } : source)
           : [...previous.sources, snapshot],
         endpoints: existing ? previous.endpoints : [...previous.endpoints, ...snapshot.proposals],

@@ -135,7 +135,7 @@ export const messages: Record<SupportedLocale, MessageCatalog> = {
       title: "OpenAPI",
       views: "OpenAPI views",
       tabs: { design: "API Design", schemas: "Schemas", json: "JSON", yaml: "YAML", preview: "Swagger Preview" },
-      hint: "Design an OpenAPI 3.1 contract from Entity workbenches and optional JSON/YAML/XML schemas. Entity sources propose editable CRUD routes; other sources contribute reusable schemas for manual endpoint bindings. No backend API is created.",
+      hint: "Design an OpenAPI 3.1 contract from Entity workbenches, OpenAPI 3.0/3.1 documents, and optional JSON/YAML/XML schemas. OpenAPI documents populate the design fields, operations and component schemas; Entity sources propose editable CRUD routes. Review import diagnostics and generated output. No backend API is created.",
       titleField: "API title",
       apiVersion: "API version",
       description: "Description",

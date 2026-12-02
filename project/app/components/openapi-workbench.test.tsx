@@ -95,6 +95,55 @@ describe('OpenAPI workbench', () => {
     assertDom(await screen.findByTestId('swagger-preview'), 'text-content', 'Shop Service', false);
   });
 
+  it('fills the API design from an OpenAPI document selected as a workspace source', async () => {
+    const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
+    workspace.workbenches[1].entries['schema-sculptor-schema'] = JSON.stringify({
+      openapi: '3.0.1',
+      info: { title: 'Imported API', version: '2', description: 'Imported description' },
+      servers: [{ url: 'https://api.example.test/v2' }],
+      paths: {
+        '/items/{itemId}': {
+          get: {
+            operationId: 'getItem',
+            summary: 'Get an item',
+            parameters: [
+              { name: 'itemId', in: 'path', required: true, schema: { type: 'integer' } },
+              { name: 'verbose', in: 'query', required: false, schema: { type: 'boolean' } },
+            ],
+            responses: {
+              '200': {
+                description: 'Item found',
+                content: { 'application/json': { schema: { $ref: '#/components/schemas/Item' } } },
+              },
+            },
+          },
+        },
+      },
+      components: { schemas: { Item: { type: 'object', properties: { id: { type: 'integer' } } } } },
+    });
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
+    render(<WorkspaceRoute />);
+    await screen.findByRole('tab', { name: 'API Design' });
+    await addSource('schema');
+
+    assertDom(screen.getByLabelText('API title'), 'value', 'Imported API', false);
+    assertDom(screen.getByLabelText('API version'), 'value', '2', false);
+    assertDom(screen.getByLabelText('Server URL (optional)'), 'value', 'https://api.example.test/v2', false);
+    assertLength(screen.getAllByRole('group', { name: /^Endpoint \d+/ }), 1, false);
+    const endpoint = within(screen.getByRole('group', { name: 'Endpoint 1' }));
+    assertDom(endpoint.getByLabelText('Path'), 'value', '/items/{itemId}', false);
+    assertDom(endpoint.getByLabelText('Operation ID'), 'value', 'getItem', false);
+    assertDom(endpoint.getByLabelText('Response schema'), 'value', 'Item', false);
+    fireEvent.click(screen.getByRole('tab', { name: /^JSON$/ }));
+    assertPartial(JSON.parse(screen.getByLabelText<HTMLTextAreaElement>('Generated OpenAPI document').value), {
+      paths: { '/items/{itemId}': { get: { parameters: [
+        { name: 'itemId', in: 'path', required: true },
+        { name: 'verbose', in: 'query', required: false },
+      ] } } },
+      components: { schemas: { Item: { type: 'object' } } },
+    }, false);
+  });
+
   it('retains snapshots when sources close and blocks missing schema bindings until repaired', async () => {
     render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'API Design' });

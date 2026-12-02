@@ -7,12 +7,17 @@ export const httpMethods = ['get', 'post', 'put', 'patch', 'delete'] as const;
 const schemaValidator = new Ajv2020({ strict: false, validateFormats: false });
 const schemaValue = z.union([z.boolean(), z.record(z.string(), z.unknown())]);
 export type ApiSchema = z.infer<typeof schemaValue>;
-const parameter = z.object({ name: z.string(), schema: schemaValue });
+const parameter = z.object({
+  name: z.string(), schema: schemaValue, in: z.enum(['path', 'query', 'header', 'cookie']).optional(),
+  required: z.boolean().optional(), description: z.string().optional(), style: z.string().optional(),
+  explode: z.boolean().optional(), allowReserved: z.boolean().optional(),
+});
 const endpoint = z.object({
   id: z.string(), enabled: z.boolean(), method: z.enum(httpMethods), path: z.string(),
   operationId: z.string(), summary: z.string(), requestSchema: z.string(),
   responseSchema: z.string(), responseArray: z.boolean(), status: z.enum(['200', '201', '204']),
-  parameters: z.array(parameter),
+  parameters: z.array(parameter), description: z.string().optional(), tags: z.array(z.string()).optional(),
+  deprecated: z.boolean().optional(), requestRequired: z.boolean().optional(), responseDescription: z.string().optional(),
 });
 export type ApiEndpoint = z.infer<typeof endpoint>;
 const source = z.object({
@@ -139,15 +144,28 @@ export function generateOpenApi(input: OpenApiDefinition): Record<string, unknow
       const schema = schemaReference(route.responseSchema);
       response.content = { 'application/json': { schema: route.responseArray ? { type: 'array', items: schema } : schema } };
     }
+    response.description = route.responseDescription || response.description;
     const operation: Record<string, unknown> = { responses: { [route.status]: response } };
     if (route.summary) operation.summary = route.summary;
     if (route.operationId) operation.operationId = route.operationId;
-    if (names.length) operation.parameters = names.map(name => ({
-      name, in: 'path', required: true,
-      schema: route.parameters.find(parameter => parameter.name === name)?.schema ?? { type: 'string' },
+    if (route.description) operation.description = route.description;
+    if (route.tags?.length) operation.tags = route.tags;
+    if (route.deprecated) operation.deprecated = true;
+    const parameters = [
+      ...names.map(name => {
+        const parameter = route.parameters.find(parameter => parameter.name === name && (parameter.in ?? 'path') === 'path');
+        return {
+          ...parameter, name, in: 'path', required: true,
+          schema: parameter?.schema ?? { type: 'string' },
+        };
+      }),
+      ...route.parameters.filter(parameter => parameter.in && parameter.in !== 'path'),
+    ];
+    if (parameters.length) operation.parameters = parameters.map(({ in: location = 'path', ...parameter }) => ({
+      ...parameter, in: location,
     }));
     if (route.requestSchema) operation.requestBody = {
-      required: true, content: { 'application/json': { schema: schemaReference(route.requestSchema) } },
+      required: route.requestRequired !== false, content: { 'application/json': { schema: schemaReference(route.requestSchema) } },
     };
     if (route.status === '201') response.headers = {
       Location: { description: 'URI of the created resource', schema: { type: 'string', format: 'uri-reference' } },
