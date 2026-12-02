@@ -11,7 +11,7 @@ import { Sparkles, Copy, Check, X, Link as LinkIcon, Download, FileUp, ShieldChe
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { toast } from "sonner";
 import { useT } from "~/i18n";
-import { type MarkupLanguage, parseMarkup, serializeMarkup, fileExtension, mimeType, acceptAttr, markupLabel } from "~/utils/markup";
+import { type MarkupLanguage, parseMarkup, serializeMarkup, fileExtension, mimeType, acceptAttr, markupLabel, detectMarkupLanguageFromPath } from "~/utils/markup";
 import {
   Menubar, MenubarMenu, MenubarTrigger, MenubarContent, MenubarItem,
   MenubarSeparator, MenubarLabel, MenubarSub, MenubarSubContent, MenubarSubTrigger,
@@ -1020,6 +1020,7 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
 
     setIsLoadingUrl(true);
     setError(null);
+    let loadedLanguage = markupLanguage;
 
     try {
       const response = await fetch(jsonUrl);
@@ -1027,7 +1028,10 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       const text = await response.text();
-      const parsed = parseMarkup(text, markupLanguage);
+      loadedLanguage = detectMarkupLanguageFromPath(jsonUrl.split(/[?#]/, 1)[0]);
+      setMarkupLanguageState(loadedLanguage);
+      localStorage.setItem(LANGUAGE_PREFERENCE_KEY, loadedLanguage);
+      const parsed = parseMarkup(text, loadedLanguage);
       const asJson = JSON.stringify(parsed, null, 2);
       setJsonInput(asJson);
       setInstanceData(parsed);
@@ -1038,7 +1042,7 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
       if (msg.toLowerCase().includes('coming soon')) {
         toast.error(msg);
       } else {
-        setError(`Failed to load ${markupLabel[markupLanguage]} from URL: ${msg}`);
+        setError(`Failed to load ${markupLabel[loadedLanguage]} from URL: ${msg}`);
       }
     } finally {
       setIsLoadingUrl(false);

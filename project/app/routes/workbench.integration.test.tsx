@@ -637,6 +637,35 @@ describe('Workbench integration - load unresolved $defs schema', () => {
     });
   });
 
+  it('updates the markup selector to match each loaded instance file', async () => {
+    render(<Workbench />);
+
+    const xmlToggle = screen.getByRole('radio', { name: 'XML' });
+    fireEvent.click(xmlToggle);
+    await waitFor(() => assertDom(xmlToggle, 'attribute', ['aria-checked', 'true'], false));
+
+    const instanceFileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    assertBoolean(instanceFileInput, true, false);
+
+    fireEvent.change(instanceFileInput!, {
+      target: {
+        files: [new File(['{"name":"Ada"}'], 'profile.json', { type: 'application/json' })],
+      },
+    });
+    await waitFor(() => {
+      assertDom(screen.getByRole('radio', { name: 'JSON' }), 'attribute', ['aria-checked', 'true'], false);
+    });
+
+    fireEvent.change(instanceFileInput!, {
+      target: {
+        files: [new File(['<profile><name>Ada</name></profile>'], 'profile.xml', { type: 'application/xml' })],
+      },
+    });
+    await waitFor(() => {
+      assertDom(screen.getByRole('radio', { name: 'XML' }), 'attribute', ['aria-checked', 'true'], false);
+    });
+  });
+
   it('Save Intermediate includes definition maps in downloaded schema', async () => {
     const draft7WithDefinitions = {
       $schema: 'http://json-schema.org/draft-07/schema#',
