@@ -43,6 +43,11 @@ import { generateDbContextCSharp } from "~/utils/csharp-dbcontext-generator";
 import { generateErdSql } from "~/utils/sql-schema-generator";
 import { erdModelToGraph } from "~/utils/erd-graph";
 import { DRAFT_PROGRESSION, detectDraftFromBackend, detectDraftFromSchema, type SchemaDraft } from "~/utils/draft-utils";
+import {
+  removeDeletedJsonSchemaValues,
+  removeDeletedXsdSchemaValues,
+  renameJsonInstancePropertyAtSchemaPath,
+} from "~/utils/instance-rebinding";
 
 export function meta() {
   return [
@@ -143,16 +148,6 @@ const generateDefaultInstance = (schema: Record<string, unknown>): unknown => {
   
   return null;
 };
-
-// Utility to rename a property in an object (shallow)
-function renamePropertyInObject(obj: any, oldName: string, newName: string) {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
-  if (!(oldName in obj)) return obj;
-  const newObj = { ...obj };
-  newObj[newName] = newObj[oldName];
-  delete newObj[oldName];
-  return newObj;
-}
 
 // Helper to generate default instance for both JSON and XSD schemas
 // For XSD, rawSchemaText should be the raw XSD string (not serialized from parsed object)
@@ -390,6 +385,13 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
     }
   };
 
+  const applyXmlSchemaEdit = (payload: Record<string, unknown>) => {
+    setInstanceData((previousInstance: unknown) => (
+      removeDeletedXsdSchemaValues(state.source, payload, previousInstance)
+    ));
+    applySourceUpdate(payload);
+  };
+
   // In-place edits (APPLY_RESOLVED_EDIT) already produce a fully-resolved
   // `resolvedCache` synchronously in the reducer — they don't need another
   // round-trip through the async `ensureResolved`/`resolveSchema` pipeline.
@@ -402,6 +404,11 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
   // `APPLY_RESOLVED_EDIT` so the `ensureResolved` effect can skip that pass.
   const skipEnsureResolvedRef = useRef(false);
   const applyResolvedEdit = (newSchema: Record<string, unknown>) => {
+    if (markupLanguage !== 'xml') {
+      setInstanceData((previousInstance: unknown) => (
+        removeDeletedJsonSchemaValues(state.resolvedCache, newSchema, previousInstance)
+      ));
+    }
     skipEnsureResolvedRef.current = true;
     dispatch({ type: APPLY_RESOLVED_EDIT, payload: newSchema });
   };
@@ -2382,7 +2389,7 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
                   <SchemaSourceEditor
                     schema={state.source as any}
                     onChange={(newSchema) => {
-                      applySourceUpdate(newSchema);
+                      applyXmlSchemaEdit(newSchema);
                     }}
                     schemaLanguage={markupLanguage === 'yaml' ? 'json' : markupLanguage}
                   />
@@ -2414,7 +2421,7 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
                       schema={xmlSchemaDefinition as any}
                       value={state.source as any}
                       onChange={(newSchema) => {
-                        applySourceUpdate(newSchema);
+                        applyXmlSchemaEdit(newSchema);
                       }}
                       rootSchema={state.source as any}
                       autoExpandAll={true}
@@ -2536,27 +2543,9 @@ export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; k
                       }}
                       onPropertyRename={(oldName, newName, path = []) => {
                         if (!instanceData) return;
-                        if (path.length > 0) {
-                          // Nested: traverse path in instanceData
-                          let obj: any = instanceData;
-                          let parent: any = null;
-                          let key: string | null = null;
-                          for (let i = 0; i < path.length; i++) {
-                            parent = obj;
-                            key = path[i];
-                            obj = obj?.[key];
-                          }
-                          if (parent && key && typeof obj !== 'undefined') {
-                            parent[newName] = obj;
-                            delete parent[oldName];
-                            setInstanceData({ ...instanceData });
-                          }
-                        } else {
-                          setInstanceData((prev: any) => {
-                            if (!prev) return prev;
-                            return renamePropertyInObject(prev, oldName, newName);
-                          });
-                        }
+                        setInstanceData((previousInstance: unknown) => (
+                          renameJsonInstancePropertyAtSchemaPath(previousInstance, path, oldName, newName)
+                        ));
                       }}
                     />
                   ) : state.source ? (

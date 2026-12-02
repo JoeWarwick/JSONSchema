@@ -23,6 +23,37 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     window.localStorage.clear();
   });
 
+  test('updates the instance fields from a changed XSD while retaining the bound value', () => {
+    const schema = parseMarkup(`
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+        <xs:element name="person"><xs:complexType><xs:sequence>
+          <xs:element name="firstName" type="xs:string"/>
+        </xs:sequence></xs:complexType></xs:element>
+      </xs:schema>`, 'xml');
+    const updatedSchema = parseMarkup(`
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+        <xs:element name="person"><xs:complexType><xs:sequence>
+          <xs:element name="firstName" type="xs:string"/>
+          <xs:element name="lastName" type="xs:string"/>
+        </xs:sequence></xs:complexType></xs:element>
+      </xs:schema>`, 'xml');
+    const instance = parseMarkup('<person><firstName>Ada</firstName></person>', 'xml');
+    const onChange = mockFunction();
+    const { rerender } = renderForm(
+      <XmlInstanceForm schema={schema} rootSchema={schema} value={instance} onChange={onChange} autoExpandAll showRootElementTriggers={false} />,
+    );
+
+    assertEqual(screen.queryByRole('button', { name: /Add lastName/i }), null, false, false);
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <XmlInstanceForm schema={updatedSchema} rootSchema={updatedSchema} value={instance} onChange={onChange} autoExpandAll showRootElementTriggers={false} />
+      </TooltipProvider>,
+    );
+
+    assertBoolean(screen.getByRole('button', { name: /Add lastName/i }), true, false);
+    assertBoolean(screen.getByDisplayValue('Ada'), true, false);
+  });
+
   each(test, ['tns:', 'p:', ''])('qualifies inserted optional nodes using the instance namespace %s', async prefix => {
     const schema = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/xml-form-controls-demo.xsd'), 'utf8'), 'xml',

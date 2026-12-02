@@ -130,6 +130,98 @@ describe('Workbench ERD SQLite export', () => {
   });
 });
 
+describe('Workbench instance rebinding after schema edits', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('removes deleted JSON properties from the current instance', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      type: 'object',
+      properties: {
+        keep: { type: 'string' },
+        remove: { type: 'string' },
+      },
+    }));
+    localStorage.setItem('schema-sculptor-instance', JSON.stringify({
+      keep: 'kept',
+      remove: 'removed',
+    }));
+
+    render(<Workbench />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Schema Form' }));
+
+    const propertyEditor = await screen.findByTestId('prop-remove');
+    fireEvent.click(within(propertyEditor).getByTitle('Remove this property'));
+
+    await waitFor(() => {
+      assertEqual(
+        JSON.parse(localStorage.getItem('schema-sculptor-instance') || 'null'),
+        { keep: 'kept' },
+        true,
+        false,
+      );
+    });
+  });
+
+  it('preserves instance data when a JSON property is renamed', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      type: 'object',
+      properties: { oldName: { type: 'string' } },
+    }));
+    localStorage.setItem('schema-sculptor-instance', JSON.stringify({ oldName: 'preserved' }));
+
+    render(<Workbench />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Schema Form' }));
+
+    const propertyName = await screen.findByTestId('prop-oldName-name');
+    fireEvent.change(propertyName, { target: { value: 'newName' } });
+    fireEvent.blur(propertyName);
+
+    await waitFor(() => {
+      assertEqual(
+        JSON.parse(localStorage.getItem('schema-sculptor-instance') || 'null'),
+        { newName: 'preserved' },
+        true,
+        false,
+      );
+    });
+  });
+
+  it('preserves nested instance data when a JSON property is renamed', async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      type: 'object',
+      properties: {
+        person: {
+          type: 'object',
+          properties: { oldName: { type: 'string' } },
+        },
+      },
+    }));
+    localStorage.setItem('schema-sculptor-instance', JSON.stringify({
+      person: { oldName: 'preserved' },
+    }));
+
+    render(<Workbench />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Schema Form' }));
+
+    const personEditor = await screen.findByTestId('prop-person');
+    fireEvent.click(within(personEditor).getByTitle('Expand'));
+    const propertyName = await screen.findByTestId('prop-oldName-name');
+    fireEvent.change(propertyName, { target: { value: 'name' } });
+    fireEvent.blur(propertyName);
+
+    await waitFor(() => {
+      assertEqual(
+        JSON.parse(localStorage.getItem('schema-sculptor-instance') || 'null'),
+        { person: { name: 'preserved' } },
+        true,
+        false,
+      );
+    });
+  });
+});
+
 describe('Workbench integration - load unresolved $defs schema', () => {
   const unresolved = {
     $id: 'https://example.com/ecommerce.schema.json',
