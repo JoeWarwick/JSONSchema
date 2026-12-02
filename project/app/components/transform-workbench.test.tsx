@@ -98,6 +98,24 @@ describe('Transform workbench', () => {
     assertDom(screen.getByLabelText('Template mode for mapping 1'), 'value', 'invoice-output', false);
   });
 
+  it('automatically maps unique exact field names after selecting both datasources', async () => {
+    const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
+    workspace.workbenches[0].entries['schema-sculptor-instance-xml'] =
+      '<source><id>7</id><name>Alice</name><status>active</status></source>';
+    workspace.workbenches[1].entries['schema-sculptor-instance-xml'] =
+      '<target><id/><name/><Status/></target>';
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
+
+    render(<WorkspaceRoute />);
+    await screen.findByRole('tab', { name: 'Mapping' });
+    await selectSources();
+    await waitFor(() => assertLength(screen.getAllByRole('button', { name: /Remove mapping/ }), 2, false));
+    const mappingRows = screen.getByRole('table').textContent ?? '';
+    assertContains(mappingRows, 'id');
+    assertContains(mappingRows, 'name');
+    assertEqual(mappingRows.includes('status'), false, false, false);
+  });
+
   it('persists separate output mappings and opens selected results in new workbenches without overwriting targets', async () => {
     const view = render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Mapping' });

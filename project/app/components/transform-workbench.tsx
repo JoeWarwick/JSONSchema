@@ -43,6 +43,66 @@ function withCollection(definition: TransformDefinition, role: 'source' | 'targe
   };
 }
 
+function addExactNameMappings(sourceXml: string, targetXml: string, mappings: MappingRule[]): MappingRule[] {
+  const sourceNodes = flattenTransformNodes(xmlStructure(sourceXml));
+  const targetNodes = flattenTransformNodes(xmlStructure(targetXml));
+  const keyOf = (node: TransformNode) => JSON.stringify([
+    node.steps.at(-1)?.name, node.steps.at(-1)?.attribute,
+  ]);
+  const byKey = (nodes: TransformNode[]) => {
+    const groups = new Map<string, TransformNode[]>();
+    nodes.forEach(node => {
+      const key = keyOf(node);
+      groups.set(key, [...(groups.get(key) ?? []), node]);
+    });
+    return groups;
+  };
+  const sourceGroups = byKey(sourceNodes);
+  const targetGroups = byKey(targetNodes);
+  const next = [...mappings];
+  const mappedTargets = new Set(next.map(rule => rule.target));
+  const matches = new Map<string, string>();
+
+  targetNodes.filter(node => node.repeated && node.steps.length > 1).forEach(target => {
+    const sources = sourceGroups.get(keyOf(target)) ?? [];
+    if (mappedTargets.has(target.id) || targetGroups.get(keyOf(target))?.length !== 1
+      || sources.length !== 1 || !sources[0].repeated) return;
+    const source = sources[0];
+    next.push({ id: crypto.randomUUID(), mode: 'repeat', source: source.id, target: target.id, constant: '' });
+    mappedTargets.add(target.id);
+    matches.set(target.id, source.id);
+  });
+
+  targetNodes.filter(node => node.steps.length > 1 && !node.repeated
+    && (node.steps.at(-1)?.attribute || !node.children.some(child => !child.steps.at(-1)?.attribute)))
+    .forEach(target => {
+      const sources = sourceGroups.get(keyOf(target)) ?? [];
+      if (mappedTargets.has(target.id) || sources.length !== 1) return;
+      const source = sources[0];
+      if (source.repeated || (!source.steps.at(-1)?.attribute
+        && source.children.some(child => !child.steps.at(-1)?.attribute))) return;
+      const targetGroupsForField = targetGroups.get(keyOf(target)) ?? [];
+      if (targetGroupsForField.length !== 1) return;
+
+      const targetRepeatedAncestors = targetNodes.filter(node => node.repeated
+        && node.steps.length < target.steps.length
+        && node.steps.every((step, index) => JSON.stringify(step) === JSON.stringify(target.steps[index])));
+      const sourceRepeatedAncestors = sourceNodes.filter(node => node.repeated
+        && node.steps.length < source.steps.length
+        && node.steps.every((step, index) => JSON.stringify(step) === JSON.stringify(source.steps[index])));
+      const requiredSourceAncestors = targetRepeatedAncestors.map(node =>
+        matches.get(node.id) ?? next.find(rule => rule.target === node.id && rule.mode === 'repeat')?.source);
+      if (requiredSourceAncestors.some(id => !id)
+        || requiredSourceAncestors.length !== sourceRepeatedAncestors.length
+        || requiredSourceAncestors.some(id => !sourceRepeatedAncestors.some(node => node.id === id))) return;
+
+      next.push({ id: crypto.randomUUID(), mode: 'value', source: source.id, target: target.id, constant: '' });
+      mappedTargets.add(target.id);
+    });
+
+  return next;
+}
+
 export function TransformWorkbench({ fileMenu }: { fileMenu: ReactNode }) {
   const t = useT();
   const storage = useWorkbenchStorage();
@@ -139,11 +199,19 @@ export function TransformWorkbench({ fileMenu }: { fileMenu: ReactNode }) {
     try {
       const snapshot = await snapshotDatasource(bench, root, controller.signal);
       if (controller.signal.aborted) return;
-      setDefinition(previous => ({
-        ...previous, [role]: snapshot,
-        input: role === 'source' && (!previous.source || previous.source.workbenchId !== snapshot.workbenchId
-          || previous.input === previous.source.xml) ? snapshot.xml : previous.input,
-      }));
+      setDefinition(previous => {
+        const selectionChanged = !previous[role] || previous[role]!.workbenchId !== snapshot.workbenchId
+          || previous[role]!.rootElement !== snapshot.rootElement;
+        const next = {
+          ...previous, [role]: snapshot,
+          input: role === 'source' && (!previous.source || previous.source.workbenchId !== snapshot.workbenchId
+            || previous.input === previous.source.xml) ? snapshot.xml : previous.input,
+        };
+        if (selectionChanged && next.source && next.target) {
+          next.mappings = addExactNameMappings(next.source.xml, next.target.xml, next.mappings);
+        }
+        return next;
+      });
       setSourceField('');
       setTargetField('');
     } catch (failure) {
