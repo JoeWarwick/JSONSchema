@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
+import { HelpTip } from './help-tip';
+import { useWorkbenchStorage } from "../state/workbench-context";
 import styles from "./json-instance-form.module.css";
 import Select from "react-select";
 import CreatableSelect from "react-select/creatable";
@@ -8,6 +10,8 @@ import { getVariantLabel } from "../utils/labels";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip/tooltip";
 import { flattenValueByVariants, filterOutDefaults, toStorageFormat } from "../utils/schema-flattener";
 import { Trash2, Edit } from "lucide-react";
+import { CssEditor } from "./CssEditor";
+import { HtmlEditor } from "./HtmlEditor";
 
 import { renderTooltipContentChildren } from './tooltip-utils';
 
@@ -23,6 +27,60 @@ interface JsonInstanceFormProps {
 }
 
 const decodePointerSegment = (seg: string) => seg.replace(/~1/g, '/').replace(/~0/g, '~');
+
+const isExpressionSyntaxSchema = (node: Record<string, unknown> | null | undefined) => {
+  const pattern = node?.pattern;
+  if (typeof pattern !== 'string') return false;
+  const normalized = pattern.toLowerCase();
+  return normalized.includes('\\$\\{\\{') && normalized.includes('\\}\\}');
+};
+
+function InlineRenameInput({
+  value,
+  onChange,
+  onCommit,
+  onCancel,
+  placeholder = 'New property name...',
+  width = 160,
+  height = 28,
+  fontSize = 13,
+  hint,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  onCancel: () => void;
+  placeholder?: string;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  hint?: React.ReactNode;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        className={styles.input}
+        style={{ width, height, fontSize }}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onCancel();
+          if (event.key === 'Enter') onCommit();
+        }}
+      />
+      {hint}
+    </>
+  );
+}
 
 const getSchemaByPointer = (root: Record<string, unknown>, ref: string): Record<string, unknown> | null => {
   if (!ref.startsWith('#/')) return null;
@@ -54,6 +112,7 @@ const resolveLocalRefSchema = (
 };
 
 export function JsonInstanceForm({ schema: rawSchema, value, onChange, path = [], rootSchema, autoFocus = false }: JsonInstanceFormProps) {
+  const localStorage = useWorkbenchStorage();
   const rootSchemaRef = rootSchema ?? rawSchema;
   const schema = useMemo(
     () => resolveLocalRefSchema(rawSchema, rootSchemaRef),
@@ -70,7 +129,16 @@ export function JsonInstanceForm({ schema: rawSchema, value, onChange, path = []
   const explicitType = schema.type as string | undefined;
   const hasSchemaProps = !!(schema.properties || schema.patternProperties || schema.additionalProperties);
   const type = explicitType ?? (hasSchemaProps ? 'object' : (schema.items || schema.additionalItems || Array.isArray(value) ? 'array' : (value && typeof value === 'object' ? 'object' : 'string')));
-  const storageKey = 'json-instance:' + (rawSchema && typeof (rawSchema.title as any) === 'string' ? rawSchema.title : (rawSchema.$id ? rawSchema.$id : JSON.stringify(rawSchema)));
+  
+  // Memoize storage key to avoid repeated expensive JSON.stringify on large schemas
+  const storageKey = useMemo(() => {
+    if (rawSchema && typeof (rawSchema.title as any) === 'string') return `json-instance:${rawSchema.title}`;
+    if (rawSchema && rawSchema.$id) return `json-instance:${rawSchema.$id}`;
+    // Fallback to a hash or truncated string if schema is huge to avoid performance hit
+    const schemaStr = JSON.stringify(rawSchema);
+    return `json-instance:${schemaStr.length > 500 ? schemaStr.substring(0, 500) + schemaStr.length : schemaStr}`;
+  }, [rawSchema]);
+
   const pathKey = path.join('.');
   const variantMemoryKey = `json-instance-variants:${storageKey}:${pathKey}`;
   // New schema-identity-based storage key for flattened variants (avoids path-dependent issues)
@@ -81,13 +149,16 @@ export function JsonInstanceForm({ schema: rawSchema, value, onChange, path = []
   const [stringInputValue, setStringInputValue] = useState<string>(
     typeof value === 'string' ? value : ''
   );
+  const [numberInputValue, setNumberInputValue] = useState<string>(
+    typeof value === 'number' && value !== 0 ? String(value) : ''
+  );
+  const [stringPatternTouched, setStringPatternTouched] = useState(false);
   const [newPropKey, setNewPropKey] = useState("");
   const [currentIndexMap, setCurrentIndexMap] = useState<Record<string, number>>({});
 
   // State used for inline rename of auto-added pattern properties
   const [creatingPropKey, setCreatingPropKey] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>('');
-  const renameInputRef = useRef<HTMLInputElement | null>(null);
   
   // Helper to create a human-friendly label (capitalize first char)
   const displayLabel = (s: string) => (typeof s === 'string' && s.length > 0) ? (s.charAt(0).toUpperCase() + s.slice(1)) : s;
@@ -519,6 +590,9 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
     return pattern.includes('\\$\\{\\{') && pattern.includes('\\}\\}');
   }, [type, patternAttr]);
 
+  const isExpressionDraftValue =
+    isExpressionSyntaxField && typeof value === 'string' && value.startsWith('$') && !value.trim().endsWith('}}');
+
   const getSchemaForProperty = (key: string): Record<string, unknown> | null => {
     const properties = (schema.properties as Record<string, any>) || {};
     const patternProperties = (schema.patternProperties as Record<string, any>) || {};
@@ -537,11 +611,13 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
 
   // Sync local string input value when parent value prop changes
   useEffect(() => {
-    if (typeof value === 'string') {
-      setStringInputValue(value);
-    } else {
-      setStringInputValue('');
-    }
+    const targetValue = typeof value === 'string' ? value : '';
+    setStringInputValue(targetValue);
+  }, [value]);
+
+  useEffect(() => {
+    const targetValue = typeof value === 'number' && value !== 0 ? String(value) : '';
+    setNumberInputValue(targetValue);
   }, [value]);
 
   // Initialize value from schema defaults if undefined (and parent didn't provide it)
@@ -554,25 +630,17 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
       }
     }
 
-    // Seed missing required properties or minProperties if object is empty
+    // Seed missing required properties when an object is empty.
     if (type === 'object' && value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) {
       const properties = (schema.properties as Record<string, any>) || {};
       const required = (schema.required as string[]) || [];
-      const hasMinProps = typeof schema.minProperties === 'number' && schema.minProperties > 0;
+      const hasDefinedProps = Object.keys(properties).length > 0;
       
-      if (required.length > 0 || hasMinProps) {
+      if (hasDefinedProps && required.length > 0) {
         const newValue: Record<string, any> = {};
         required.forEach(k => {
           if (properties[k]) newValue[k] = getDefaultValue(resolveSchemaNode(properties[k]), rootSchemaRef);
         });
-        
-        if (Object.keys(newValue).length === 0 && hasMinProps) {
-          // Use the same logic as the component body to generate a default key
-          const last = path[path.length - 1] || 'item';
-          const hint = (last.length > 1 && last.endsWith('s')) ? last.slice(0, -1) : last;
-          // For seeding, we just use the hint directly if empty
-          newValue[hint] = getDefaultValue(resolveSchemaNode(getSchemaForProperty(hint) || {}), rootSchemaRef);
-        }
 
         if (Object.keys(newValue).length > 0) {
           onChange(newValue);
@@ -653,6 +721,7 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
       if (isString || isObject || isArray) return;
       if (value === '' && (curVs.type === 'string' || !curVs.type)) return;
       if (Array.isArray(value) && value.length === 0 && (curVs.type === 'array' || curVs.items)) return;
+      if (isExpressionDraftValue && (curVs.type === 'string' || (Array.isArray(curVs.type) && curVs.type.includes('string')))) return;
     }
 
     const match = oneVariants.find(vs => validateValueAgainstSchema(value, vs) === null);
@@ -667,12 +736,16 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
     if (!hasVariants) return;
     const variants = oneVariants ?? anyVariants;
     if (!variants || idx < 0 || idx >= variants.length) return;
+    const vs = variants[idx];
 
     // Track this index as the "intended" selection so the synchronization useEffect
     // doesn't fight us while the parent state is still updating.
-    // Use a long timeout (30s) to allow parent updates to propagate even on slow connections.
     setFocusVariantIndex(idx);
-    setTimeout(() => setFocusVariantIndex((cur) => cur === idx ? null : cur), 30000);
+    const shouldPinFocus = isExpressionSyntaxSchema(vs);
+    if (!shouldPinFocus) {
+      // Use a long timeout to allow parent updates to propagate even on slow connections.
+      setTimeout(() => setFocusVariantIndex((cur) => cur === idx ? null : cur), 30000);
+    }
 
     // For single-select (oneOf/oneOnly), track the index
     if (oneVariants) {
@@ -683,7 +756,6 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
     }
 
     const mem = getVariantMemory();
-    const vs = variants[idx];
 
     // Save the current value under the departing variant index so switching back restores it.
     const previousIdx = oneVariants ? selectedVariantIndex : (selectedAnyIndices[0] ?? -1);
@@ -900,6 +972,10 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
     // If we have a focus hint, stick to it while the value is being initialized
     if (focusVariantIndex !== null && focusVariantIndex >= 0 && focusVariantIndex < sourceVariants.length) {
       setSelectedAnyIndices((prev) => prev.includes(focusVariantIndex) ? prev : [focusVariantIndex]);
+      return;
+    }
+
+    if (isExpressionDraftValue && selectedAnyIndices.length > 0) {
       return;
     }
 
@@ -1281,6 +1357,52 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
       const showDesc = path.length === 0;
       const label = showDesc ? (schema.description as string) : undefined;
       
+      if (contentMediaType === 'text/css') {
+        const cssPlaceholder = (Array.isArray(schema.examples) && schema.examples.length > 0) 
+          ? String(schema.examples[0]) 
+          : "/* Enter CSS here */";
+        return (
+          <div className={styles.field}>
+            <label className={styles.label}>{label || "CSS Editor"}</label>
+            <CssEditor
+              value={stringInputValue}
+              onChange={(v) => {
+                setStringInputValue(v);
+              }}
+              onBlur={() => {
+                if (stringInputValue !== (typeof value === 'string' ? value : '')) {
+                  onChange(stringInputValue);
+                }
+              }}
+              placeholder={cssPlaceholder}
+            />
+          </div>
+        );
+      }
+
+      if (contentMediaType === 'text/html') {
+        const htmlPlaceholder = (Array.isArray(schema.examples) && schema.examples.length > 0)
+          ? String(schema.examples[0])
+          : "<!-- Enter HTML here -->";
+        return (
+          <div className={styles.field}>
+            <label className={styles.label}>{label || "HTML Editor"}</label>
+            <HtmlEditor
+              value={stringInputValue}
+              onChange={(v) => {
+                setStringInputValue(v);
+              }}
+              onBlur={() => {
+                if (stringInputValue !== (typeof value === 'string' ? value : '')) {
+                  onChange(stringInputValue);
+                }
+              }}
+              placeholder={htmlPlaceholder}
+            />
+          </div>
+        );
+      }
+
       // Helper text for expression syntax fields
       const helperText = isExpressionSyntaxField
         ? 'Use ${{ ... }} syntax, e.g., ${{ github.run_id }} or ${{ secrets.TOKEN }}'
@@ -1299,10 +1421,17 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
                 const v = e.target.value;
                 // Always update local state so input stays responsive
                 setStringInputValue(v);
-                // Validate and propagate to parent
-                const err = validateValueAgainstSchema(v, schema);
-                setInputError(err);
-                onChange(v);
+                if (patternAttr) {
+                  setStringPatternTouched(false);
+                }
+              }}
+              onBlur={() => {
+                const currentValue = typeof value === 'string' ? value : '';
+                if (stringInputValue !== currentValue) {
+                  onChange(stringInputValue);
+                }
+                if (patternAttr) setStringPatternTouched(true);
+                setInputError(validateValueAgainstSchema(stringInputValue, schema));
               }}
               placeholder={isExpressionSyntaxField ? "${{ ... }}" : "Enter value..."}
               minLength={minLength}
@@ -1314,7 +1443,7 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
             {autoFocus && (
               <FocusStringInputEffect inputRef={stringInputRef} />
             )}
-            {patternAttr && (
+            {patternAttr && stringPatternTouched && (
               <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <code style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, background: 'var(--color-neutral-3, #1e1e1e)', color: 'var(--color-warning-11, #ce9178)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
                   {patternAttr}
@@ -1328,13 +1457,10 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
                 })()}
               </div>
             )}
-            {helperText && (
-              <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-info, #0066cc)', fontStyle: 'italic' }}>
-                {helperText}
-              </div>
-            )}
+            {helperText && <HelpTip>{helperText}</HelpTip>}
             {deprecatedFlag && <div style={{ color: '#b07', marginTop: 6, fontSize: 12 }}>Deprecated</div>}
             {inputError && !patternAttr && <div style={{ color: 'red', marginTop: 6 }}>{inputError}</div>}
+            {patternAttr && stringPatternTouched && inputError && <div style={{ color: 'red', marginTop: 6 }}>{inputError}</div>}
           </>
         </div>
       );
@@ -1369,13 +1495,15 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
             ref={numberInputRef}
             className={styles.input}
             type="number"
-            value={(value as number) || ""}
+            value={numberInputValue}
             onChange={(e) => {
-              const raw = e.target.value;
-              const parsed = raw === '' ? '' : parseFloat(raw);
+              setNumberInputValue(e.target.value);
+            }}
+            onBlur={() => {
+              const parsed = numberInputValue === '' ? 0 : parseFloat(numberInputValue);
               const err = validateValueAgainstSchema(parsed, schema);
               setInputError(err);
-              onChange(parsed === '' ? 0 : parsed);
+              if (parsed !== value) onChange(parsed);
             }}
             placeholder="Enter number..."
             min={min}
@@ -1441,12 +1569,11 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
     const required = (schema.required as string[]) || [];
     let objectValue = (value as Record<string, unknown>) || {};
 
-    // If value is empty, initialize with required properties or seed a default key if minProperties > 0
+    // If value is empty, initialize with required properties.
     if (Object.keys(objectValue).length === 0) {
       const hasDefinedProps = Object.keys(properties).length > 0;
-      const hasMinProps = typeof schema.minProperties === 'number' && schema.minProperties > 0;
       
-      if (hasDefinedProps || hasMinProps) {
+      if (hasDefinedProps && required.length > 0) {
         objectValue = {};
         required.forEach((key) => {
           if (properties[key]) {
@@ -1455,17 +1582,6 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
             objectValue[key] = isPoly ? undefined : getDefaultValue(propSchema, rootSchemaRef);
           }
         });
-
-        // If still empty and schema requires at least one property (like "jobs"),
-        // seed a default key using the same logic as the "+ Add" suggestions.
-        if (Object.keys(objectValue).length === 0 && hasMinProps) {
-          const hint = deriveBaseHint(path);
-          const key = generateAutoKey({}, hint);
-          const sch = getSchemaForProperty(key);
-          if (sch) {
-            objectValue[key] = getDefaultValue(resolveSchemaNode(sch), rootSchemaRef);
-          }
-        }
       }
     }
 
@@ -1638,34 +1754,27 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
           const propSchema = basePropSchema ? resolveSchemaNode(basePropSchema) : null;
           if (!propSchema) {
             const isRenaming = creatingPropKey === key;
+            const commitRename = () => {
+              const newName = renameDraft.trim();
+              if (newName && newName !== key && !(newName in objectValue)) {
+                const moved = { ...objectValue } as Record<string, unknown>;
+                moved[newName] = moved[key];
+                delete moved[key];
+                onChange(moved);
+              }
+              setCreatingPropKey(null);
+            };
             return (
               <div key={key} className={`${styles.propertyGroup} ${styles.unexpectedContainer}`}>
                 <div className={styles.propertyHeader} style={{ padding: '8px 12px' }}>
                   {isRenaming ? (
-                    <>
-                      <input
-                        ref={(el) => { if (el) { renameInputRef.current = el; el.focus(); } }}
-                        className={styles.input}
-                        style={{ width: 160, height: 28, fontSize: 13 }}
-                        placeholder="New property name..."
-                        value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') setCreatingPropKey(null);
-                          if (e.key === 'Enter') {
-                            const newName = renameDraft.trim();
-                            if (newName && newName !== key && !(newName in objectValue)) {
-                              const moved = { ...objectValue } as Record<string, unknown>;
-                              moved[newName] = moved[key];
-                              delete moved[key];
-                              onChange(moved);
-                            }
-                            setCreatingPropKey(null);
-                          }
-                        }}
-                      />
-                      <div style={{ fontSize: 11, color: '#666', marginLeft: 8 }}>Enter to confirm — Esc to cancel</div>
-                    </>
+                    <InlineRenameInput
+                      value={renameDraft}
+                      onChange={setRenameDraft}
+                      onCommit={commitRename}
+                      onCancel={() => setCreatingPropKey(null)}
+                      hint={<HelpTip>Enter to confirm — Esc to cancel</HelpTip>}
+                    />
                   ) : (
                     <>
                       <span className={styles.unexpectedName}>{displayLabel(key)} (unexpected)</span>
@@ -1679,7 +1788,6 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
                               onClick={() => {
                                 setRenameDraft(key);
                                 setCreatingPropKey(key);
-                                setTimeout(() => renameInputRef.current?.focus(), 0);
                               }}
                             >
                               <Edit size={14} />
@@ -1715,32 +1823,22 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
             <div key={key} className={styles.propertyGroup}>
               <div className={styles.propertyHeader}>
                 {creatingPropKey === key ? (
-                  <>
-                    <input
-                      ref={(el) => { if (el) { renameInputRef.current = el; el.focus(); } }}
-                      className={styles.input}
-                      style={{ width: 160, height: 28, fontSize: 13 }}
-                      placeholder="New property name..."
-                      value={renameDraft}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          setCreatingPropKey(null);
-                        }
-                        if (e.key === 'Enter') {
-                          const newName = renameDraft.trim();
-                          if (newName && newName !== key && !(newName in objectValue)) {
-                            const moved = { ...objectValue } as Record<string, unknown>;
-                            moved[newName] = moved[key];
-                            delete moved[key];
-                            onChange(moved);
-                          }
-                          setCreatingPropKey(null);
-                        }
-                      }}
-                    />
-                    <div data-testid="rename-hint" style={{ fontSize: 11, color: '#666', marginLeft: 8 }}>Press Enter — Esc to cancel</div>
-                  </>
+                  <InlineRenameInput
+                    value={renameDraft}
+                    onChange={setRenameDraft}
+                    onCommit={() => {
+                      const newName = renameDraft.trim();
+                      if (newName && newName !== key && !(newName in objectValue)) {
+                        const moved = { ...objectValue } as Record<string, unknown>;
+                        moved[newName] = moved[key];
+                        delete moved[key];
+                        onChange(moved);
+                      }
+                      setCreatingPropKey(null);
+                    }}
+                    onCancel={() => setCreatingPropKey(null)}
+                    hint={<HelpTip>Press Enter — Esc to cancel</HelpTip>}
+                  />
                 ) : (
                   <>
                     <span className={styles.propertyName}>
@@ -1777,38 +1875,33 @@ function FocusStringInputEffect({ inputRef }: { inputRef: React.RefObject<HTMLIn
         {creatingPropKey && !(creatingPropKey in objectValue) && (
           <div key={`pending:${creatingPropKey}`} className={styles.propertyGroup}>
             <div className={styles.propertyHeader}>
-              <input
-                ref={(el) => { renameInputRef.current = el; }}
-                className={styles.input}
-                style={{ width: 160, height: 32, fontSize: 13 }}
-                placeholder="New property name..."
+              <InlineRenameInput
                 value={renameDraft}
-                onChange={(e) => setRenameDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    setCreatingPropKey(null);
-                  }
-                  if (e.key === 'Enter') {
-                    const newName = renameDraft.trim();
-                    if (newName && newName !== creatingPropKey) {
-                      // Attempt to rename the pending property. If parent has already added it, move it; otherwise create a new key with a default value for the property's schema
-                      const moved = { ...objectValue } as Record<string, unknown>;
-                      if (creatingPropKey in moved) {
-                        moved[newName] = moved[creatingPropKey];
-                        delete moved[creatingPropKey];
-                      } else {
-                        const sch = getSchemaForProperty(creatingPropKey) || {};
-                        moved[newName] = getDefaultValue(resolveSchemaNode(sch), rootSchemaRef);
-                      }
-                      // Cancel any pending deferred add to avoid the original name being added afterward
-                      if (addTimerRef.current) { clearTimeout(addTimerRef.current as any); addTimerRef.current = null; }
-                      onChange(moved);
+                onChange={setRenameDraft}
+                width={160}
+                height={32}
+                fontSize={13}
+                onCommit={() => {
+                  const newName = renameDraft.trim();
+                  if (newName && newName !== creatingPropKey) {
+                    // Attempt to rename the pending property. If parent has already added it, move it; otherwise create a new key with a default value for the property's schema
+                    const moved = { ...objectValue } as Record<string, unknown>;
+                    if (creatingPropKey in moved) {
+                      moved[newName] = moved[creatingPropKey];
+                      delete moved[creatingPropKey];
+                    } else {
+                      const sch = getSchemaForProperty(creatingPropKey) || {};
+                      moved[newName] = getDefaultValue(resolveSchemaNode(sch), rootSchemaRef);
                     }
-                    setCreatingPropKey(null);
+                    // Cancel any pending deferred add to avoid the original name being added afterward
+                    if (addTimerRef.current) { clearTimeout(addTimerRef.current as any); addTimerRef.current = null; }
+                    onChange(moved);
                   }
+                  setCreatingPropKey(null);
                 }}
+                onCancel={() => setCreatingPropKey(null)}
+                hint={<HelpTip>Press Enter to confirm — Esc to cancel</HelpTip>}
               />
-              <div data-testid="rename-hint" style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Press Enter to confirm — Esc to cancel</div>
             </div>
             <JsonInstanceForm
               schema={resolveSchemaNode(getSchemaForProperty(creatingPropKey) || {})}

@@ -8,6 +8,12 @@ import schemastoreWorkflow from '../test-fixtures/schemastore-workflow.json';
 
 describe('GraphicalSchemaEditor - Enum Editing', () => {
 
+  it('renders the graphical schema RHS control shell', () => {
+    render(<GraphicalSchemaEditor schema={{ type: 'object', properties: {} } as any} onChange={() => {}} />);
+
+    expect(screen.getByLabelText('Graphical schema RHS control')).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     delete (globalThis as any).__graphicalSchemaExpansionState;
   });
@@ -39,6 +45,17 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     expect(await screen.findByText('1. Object')).toBeInTheDocument();
     expect(await screen.findByText('2. String')).toBeInTheDocument();
+  });
+
+  it('prints the graph from the sidebar button', async () => {
+    const printSpy = jest.spyOn(window, 'print').mockImplementation(() => {});
+
+    render(<GraphicalSchemaEditor schema={{ type: 'object', properties: {} } as any} onChange={() => {}} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Print graph/i }));
+
+    await waitFor(() => expect(printSpy).toHaveBeenCalled());
+    printSpy.mockRestore();
   });
 
   it('shows Delete Variant in context menu for variant nodes', async () => {
@@ -115,7 +132,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     });
   });
 
-  it('lays out root children in alphabetical top-to-bottom order', async () => {
+  it('lays out root children top-to-bottom in schema declaration order', async () => {
     const testSchema = {
       type: 'object',
       properties: {
@@ -147,9 +164,13 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const muY = parseY(muNode.style.transform || null);
     const zetaY = parseY(zetaNode.style.transform || null);
 
+    // Layout order now follows declaration order (zeta, alpha, mu) rather than alphabetical —
+    // this is what makes drag-to-reorder "stick" instead of the layout re-alphabetizing siblings
+    // on every relayout.
+    expect(zetaY).toBeLessThan(alphaY);
     expect(alphaY).toBeLessThan(muY);
-    expect(muY).toBeLessThan(zetaY);
   });
+
 
   it('does not show expand toggle for array variants with primitive items', async () => {
     const testSchema = {
@@ -1554,5 +1575,60 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     expect((minPropsInput as HTMLInputElement).value).toBe('1');
     expect(maxPropsAction).toBeInTheDocument();
+  });
+});
+
+describe('GraphicalSchemaEditor - circular $ref handling', () => {
+  it('stops expanding a self-referential $ref after one level and shows an isRef badge', async () => {
+    const testSchema = {
+      type: 'object',
+      definitions: {
+        node: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            child: { $ref: '#/definitions/node' },
+          },
+        },
+      },
+      properties: {
+        root: { $ref: '#/definitions/node' },
+      },
+    } as any;
+
+    render(<GraphicalSchemaEditor schema={testSchema} onChange={() => {}} />);
+
+    // First level expands normally: root -> name, child
+    await screen.findByText('root');
+    await screen.findByText('name');
+    const childNode = await screen.findByText('child');
+
+    // The circular re-encounter of the same $ref is stopped and flagged with a Ref badge
+    expect(await screen.findByText('Ref')).toBeInTheDocument();
+
+    // The stopped node must not itself expand into another nested "name"/"child" pair
+    expect(screen.getAllByText('name')).toHaveLength(1);
+    expect(screen.getAllByText('child')).toHaveLength(1);
+    expect(childNode).toBeInTheDocument();
+  });
+
+  it('does not infinitely recurse for mutually-referential definitions', async () => {
+    const testSchema = {
+      type: 'object',
+      definitions: {
+        a: { type: 'object', properties: { b: { $ref: '#/definitions/b' } } },
+        b: { type: 'object', properties: { a: { $ref: '#/definitions/a' } } },
+      },
+      properties: {
+        start: { $ref: '#/definitions/a' },
+      },
+    } as any;
+
+    render(<GraphicalSchemaEditor schema={testSchema} onChange={() => {}} />);
+
+    await screen.findByText('start');
+    await screen.findByText('b');
+    await screen.findByText('a');
+    expect(await screen.findByText('Ref')).toBeInTheDocument();
   });
 });

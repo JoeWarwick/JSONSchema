@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { SchemaEditorForm } from './schema-editor-form';
 import { TooltipProvider } from "./ui/tooltip/tooltip";
@@ -179,6 +179,44 @@ describe('SchemaEditorForm UI', () => {
     expect(within(parent).getByRole('button', { name: '+ default' })).toBeInTheDocument();
   });
 
+  it('allows nested property nodes to collapse and expand independently', async () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        parent: {
+          type: 'object',
+          properties: {
+            child: {
+              type: 'object',
+              properties: {
+                leaf: { type: 'string' }
+              }
+            }
+          }
+        }
+      }
+    } as any;
+
+    render(
+      <TooltipProvider>
+        <SchemaEditorForm schema={schema} onChange={() => {}} />
+      </TooltipProvider>
+    );
+
+    const parentContainer = screen.getByTestId('prop-parent');
+    fireEvent.click(within(parentContainer).getByRole('button', { name: /^Expand$/i }));
+
+    const childContainer = await screen.findByTestId('prop-child');
+    fireEvent.click(within(childContainer).getByRole('button', { name: /^Expand$/i }));
+
+    await screen.findByTestId('prop-leaf');
+    fireEvent.click(within(childContainer).getByRole('button', { name: /^Collapse$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('prop-leaf')).not.toBeInTheDocument();
+    });
+  });
+
   it('renders ref buttons in the type control row even when no local definitions exist', async () => {
     const schema = {
       type: 'object',
@@ -331,7 +369,6 @@ describe('SchemaEditorForm UI', () => {
 
   it('Edit button opens the floating editor', async () => {
     const initial = { type: 'object', additionalProperties: { type: 'string' } } as any;
-
     function Controlled() {
       const [s, setS] = React.useState(initial);
       return (
@@ -351,6 +388,33 @@ describe('SchemaEditorForm UI', () => {
 
     const pop = await screen.findByTestId('ap-popover-content');
     expect(pop).toBeInTheDocument();
+  });
+
+  it('wraps long nested ref paths in the imported ref banner', async () => {
+    const schema = {
+      type: 'object',
+      $ref: '#/$defs/SomeExtremelyLongDefinitionNameThatWouldOtherwiseStretchThePanel',
+      $defs: {
+        SomeExtremelyLongDefinitionNameThatWouldOtherwiseStretchThePanel: {
+          type: 'object',
+          properties: {
+            child: { type: 'string' },
+          },
+        },
+      },
+    } as any;
+
+    render(
+      <TooltipProvider>
+        <SchemaEditorForm schema={schema} path={['child']} onChange={() => {}} />
+      </TooltipProvider>
+    );
+
+    const refBanner = await screen.findByText(/^Ref:/i);
+    const code = refBanner.parentElement?.querySelector('code');
+
+    expect(code).toBeInTheDocument();
+    expect(code).toHaveTextContent(/SomeExtremelyLongDefinitionNameThatWouldOtherwiseStretchThePanel/);
   });
 
   it('allows adding and removing properties', () => {

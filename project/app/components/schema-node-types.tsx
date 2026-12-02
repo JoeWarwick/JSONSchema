@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip/tooltip";
-import { AlertCircle, FileText, Link2, Loader2, Regex, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowUpLeft, FileText, GitFork, Link2, ListOrdered, Loader2, Regex, Shuffle, Trash2 } from "lucide-react";
 
 // Inline fork SVGs — stem left, branches right
 const ForkIconOneOf = () => (
@@ -61,6 +61,28 @@ const COMBINER_ICONS: Record<string, React.FC> = {
   allOf: ForkIconAllOf,
 };
 
+// XSD compositor (sequence/choice/all) icon + tooltip + color scheme — shown
+// in place of the node label so these compact nodes stay short.
+const XML_COMPOSITOR_ICONS: Record<string, React.FC<{ size?: number }>> = {
+  sequence: ListOrdered,
+  choice: GitFork,
+  all: Shuffle,
+};
+
+const XML_COMPOSITOR_TITLES: Record<string, string> = {
+  sequence: 'sequence — children occur in this exact order',
+  choice: 'choice — exactly one child occurs',
+  all: 'all — every child occurs, in any order',
+};
+
+// Inverted relative to the node's own light background: a light chip with a
+// dark, kind-specific foreground icon.
+const XML_COMPOSITOR_STYLES: Record<string, { bg: string; color: string }> = {
+  sequence: { bg: '#e0e7ff', color: '#3730a3' },
+  choice: { bg: '#fae8ff', color: '#86198f' },
+  all: { bg: '#d1fae5', color: '#065f46' },
+};
+
 const COMBINER_LABELS: Record<string, string> = {
   oneOf: 'oneOf',
   anyOf: 'anyOf',
@@ -72,21 +94,37 @@ const COMBINER_TITLES: Record<string, string> = {
   anyOf: 'anyOf — one or more must match',
   allOf: 'allOf — all must match',
 };
-import { Handle, Position } from "reactflow";
-import type { Edge, Node } from "reactflow"
+import { Handle, Position, BaseEdge, EdgeLabelRenderer, getBezierPath } from "reactflow";
+import type { Edge, EdgeProps, Node } from "reactflow"
 import type { SchemaNodeData } from "./schema-behaviors";
-import styles from "./graphical-schema-editor.module.css";
+import badgeStyles from "./graphical-schema-editor/styles/badges.module.css";
+import combinerStyles from "./graphical-schema-editor/styles/combiner.module.css";
+import nodeStyles from "./graphical-schema-editor/styles/nodes.module.css";
+import variantStyles from "./graphical-schema-editor/styles/variant.module.css";
 import { renderTooltipContentChildren } from './tooltip-utils';
 import { buildBadges, BADGE_DEFS } from './graphical-schema-badges';
 import type { SchemaNodeType } from './types';
 
 import { renderBadges } from './graphical-schema-badges';
 
+const styles = {
+  ...badgeStyles,
+  ...combinerStyles,
+  ...nodeStyles,
+  ...variantStyles,
+};
+
+const canToggleXmlNodeChildren = (data: any) =>
+  Boolean(data.hasChildren) && (
+    ((!data.xmlIsRef) && !data.xmlReadOnlySource && !data.isRef) ||
+    (Boolean(data.xmlIsRef) && Boolean(data.xmlHasRefExpansion))
+  );
+
 // Group box for Properties/Items
 export const GroupBox = ({ children }: { title: string; children: React.ReactNode }) => (
   <div style={{
-    background: '#e8fbe8',
-    border: '2px dashed #7ed957',
+    background: 'var(--graph-node-bg-subtle)',
+    border: '2px dashed var(--graph-node-border-accent)',
     borderRadius: 12,
     padding: '18px 18px 12px 18px',
     margin: '0 0 24px 0',
@@ -97,8 +135,8 @@ export const GroupBox = ({ children }: { title: string; children: React.ReactNod
     <button style={{
       marginTop: 12,
       background: 'none',
-      border: '1px dashed #7ed957',
-      color: '#388e3c',
+      border: '1px dashed var(--graph-node-border-accent)',
+      color: 'var(--color-accent-10)',
       borderRadius: 8,
       padding: '4px 12px',
       cursor: 'pointer',
@@ -110,23 +148,72 @@ export const GroupBox = ({ children }: { title: string; children: React.ReactNod
   </div>
 );
 
-// Enum node component for displaying enum type (no inline editor)
-export const EnumNode = ({ data }: { data: SchemaNodeData & { enum: string[] } }) => {
-  const { label, required } = data;
+// Global type node (e.g., global simpleType, complexType) — renders as a green leaf
+export const GlobalTypeNode = ({ data }: { data: SchemaNodeData }) => {
+  const { label } = data;
   const badges = buildBadges(data);
+  const handleStyle = { background: '#4caf50', width: 10, height: 10, borderRadius: 5 };
   return (
     <div style={{
-      background: '#fffbe6',
-      border: '2px solid #ffe082',
+      background: '#e8f5e9',
+      border: '2px solid #4caf50',
       borderRadius: 8,
       padding: '7px 14px',
       marginBottom: 12,
       minWidth: 180,
-      boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+      boxShadow: 'var(--graph-node-shadow)',
       textAlign: 'left',
       position: 'relative',
     }}>
-      <Handle type="target" position={Position.Left} style={{ background: '#00e676', width: 10, height: 10, borderRadius: 5 }} />
+      <Handle id="target-Left" type="target" position={Position.Left} style={handleStyle} />
+      <Handle id="target-Right" type="target" position={Position.Right} style={handleStyle} />
+      <div className={styles.nodeHeader}>
+        {(data as any).isRef && (
+          <div style={{ position: 'absolute', top: 6, left: 6, width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4, background: 'rgba(30, 64, 175, 0.12)', color: '#1d4ed8', zIndex: 1 }}>
+            <ArrowUpLeft size={14} />
+          </div>
+        )}
+        <div className={styles.nodeHeaderLeft}>
+          <div className={styles.nodeLabel} style={{ color: '#2e7d32', fontWeight: 600 }}>{label}</div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+        {renderBadges(badges)}
+      </div>
+      <Handle id="source-Left" type="source" position={Position.Left} style={handleStyle} />
+      <Handle id="source-Right" type="source" position={Position.Right} style={handleStyle} />
+      {(data as any).hasChildren && (
+        <button
+          className={styles.variantEdgeToggle}
+          onClick={(e: React.MouseEvent) => { e.stopPropagation(); (data as any).onToggleChildren?.((data as any).id); }}
+          title={(data as any).childrenCollapsed ? 'Expand children' : 'Collapse children'}
+        >
+          {(data as any).childrenCollapsed ? '+' : '\u2212'}
+        </button>
+      )}
+    </div>
+  );
+};
+
+// Enum node component for displaying enum type (no inline editor)
+export const EnumNode = ({ data }: { data: SchemaNodeData & { enum: string[] } }) => {
+  const { label, required } = data;
+  const badges = buildBadges(data);
+  const handleStyle = { background: 'var(--color-accent-7)', width: 10, height: 10, borderRadius: 5 };
+  return (
+    <div style={{
+      background: 'var(--graph-node-bg)',
+      border: '2px solid var(--color-accent-6)',
+      borderRadius: 8,
+      padding: '7px 14px',
+      marginBottom: 12,
+      minWidth: 180,
+      boxShadow: 'var(--graph-node-shadow)',
+      textAlign: 'left',
+      position: 'relative',
+    }}>
+      <Handle id="target-Left" type="target" position={Position.Left} style={handleStyle} />
+      <Handle id="target-Right" type="target" position={Position.Right} style={handleStyle} />
       <div className={styles.nodeHeader}>
         <div className={styles.nodeHeaderLeft}>
           {data.patternKey ? <span className={styles.patternBadge}>pattern</span> : null}
@@ -145,7 +232,7 @@ export const EnumNode = ({ data }: { data: SchemaNodeData & { enum: string[] } }
             <Tooltip>
               <TooltipTrigger asChild>
                 <button aria-label="Node description" className={styles.nodeIcon}>
-                  <AlertCircle size={16} color="#d9822b" />
+                  <AlertCircle size={16} color="var(--color-accent-10)" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{renderTooltipContentChildren(data.description)}</TooltipContent>
@@ -155,7 +242,7 @@ export const EnumNode = ({ data }: { data: SchemaNodeData & { enum: string[] } }
             <Tooltip>
               <TooltipTrigger asChild>
                 <button aria-label="Node comment" className={styles.nodeIcon}>
-                  <FileText size={16} color="#6e7191" />
+                  <FileText size={16} color="var(--graph-node-muted)" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{renderTooltipContentChildren((data as any).$comment)}</TooltipContent>
@@ -166,7 +253,17 @@ export const EnumNode = ({ data }: { data: SchemaNodeData & { enum: string[] } }
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
         {renderBadges(badges)}
       </div>
-      <Handle type="source" position={Position.Right} style={{ background: '#00e676', width: 10, height: 10, borderRadius: 5 }} />
+      <Handle id="source-Left" type="source" position={Position.Left} style={handleStyle} />
+      <Handle id="source-Right" type="source" position={Position.Right} style={handleStyle} />
+      {(data as any).hasChildren && (
+        <button
+          className={styles.variantEdgeToggle}
+          onClick={(e: React.MouseEvent) => { e.stopPropagation(); (data as any).onToggleChildren?.((data as any).id); }}
+          title={(data as any).childrenCollapsed ? 'Expand children' : 'Collapse children'}
+        >
+          {(data as any).childrenCollapsed ? '+' : '\u2212'}
+        </button>
+      )}
     </div>
   );
 };
@@ -176,20 +273,54 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
   const { label, required } = data;
   const isPattern = Boolean((data as any).patternKey);
   const badges = buildBadges(data);
+  const compositorKind = (data as any).xmlNodeKind as string | undefined;
+  const CompositorIcon = compositorKind ? XML_COMPOSITOR_ICONS[compositorKind] : undefined;
+  const localTypeName = (value: unknown) => (typeof value === 'string' && value.length > 0
+    ? (value.includes(':') ? value.split(':').pop() || value : value)
+    : undefined);
+  const elementTypeName = localTypeName((data as any).xmlElementType);
+  const elementReferencesNamedComplexType = !!elementTypeName && Array.isArray((data as any).xmlMyComplexTypeNames)
+    ? ((data as any).xmlMyComplexTypeNames as unknown[]).some((name) => localTypeName(name) === elementTypeName)
+    : false;
+  const isComplexTypeAuthoringElement = compositorKind === 'element' && (
+    Boolean((data as any).xmlHasInlineComplexType) ||
+    Boolean((data as any).xmlExtendsType) ||
+    elementReferencesNamedComplexType
+  );
+  const showTopTargetBadge =
+    (compositorKind === 'complexType' && Boolean((data as any).xmlExtendsType)) ||
+    isComplexTypeAuthoringElement;
+  const addTargetLabel = (data as any).xmlExtendsType ? 'extension' : 'complexType';
+  const addTargetTooltip = (data as any).xmlExtendsType
+    ? 'Target: extension. Add actions write into xs:complexContent/xs:extension.'
+    : 'Target: complexType. Add actions write into complexType content (Add element creates xs:sequence when needed).';
+  
+  // In XML mode, filter out the 'property' type badge (internal node type, not useful for display)
+  const isXmlMode = Boolean((data as any).xmlNodeKind);
+  const filteredBadges = isXmlMode 
+    ? badges.filter(b => !(b.key === 'type' && ((data as any).type === 'property' || (data as any).type === 'globalType')))
+    : badges;
   return (
     <div className={isPattern ? styles.patternNode : undefined} style={{
-      background: isPattern ? undefined : '#fff',
-      border: '2px solid #b3e6b3',
+      background: isPattern ? undefined : 'var(--graph-node-bg)',
+      border: '2px solid var(--graph-node-border)',
       borderRadius: 8,
-      padding: '7px 14px',
+      // Compositor nodes render only an icon, so shrink the box to fit it instead of the default text minWidth.
+      padding: CompositorIcon ? '4px 6px' : '7px 14px',
       marginBottom: 12,
-      minWidth: 180,
-      boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
+      minWidth: CompositorIcon ? 'fit-content' : 180,
+      boxShadow: 'var(--graph-node-shadow)',
       textAlign: 'left',
       position: 'relative',
     }}>
-      <Handle type="target" position={Position.Left} style={{ background: '#00e676', width: 10, height: 10, borderRadius: 5 }} />
-      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4, color: '#222' }}>
+      <Handle id="target-Left" type="target" position={Position.Left} style={{ background: 'var(--color-accent-7)', width: 10, height: 10, borderRadius: 5 }} />
+      <Handle id="target-Right" type="target" position={Position.Right} style={{ background: 'var(--color-accent-7)', width: 10, height: 10, borderRadius: 5 }} />
+      <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4, color: 'var(--graph-node-text)', position: 'relative' }}>
+        {(data as any).isRef && (
+          <div style={{ position: 'absolute', top: -6, left: -6, width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, background: 'rgba(30, 64, 175, 0.12)', color: '#1d4ed8', zIndex: 1 }}>
+            <ArrowUpLeft size={14} />
+          </div>
+        )}
         { (data as any).patternKey ? <span className={styles.patternBadge}>pattern</span> : null }
         {required && (
           <Tooltip>
@@ -199,12 +330,63 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
             <TooltipContent>Required property</TooltipContent>
           </Tooltip>
         )}
-        {label}
+        {CompositorIcon ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                aria-label={`${compositorKind} compositor`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
+                  verticalAlign: 'middle',
+                  cursor: 'help',
+                  background: XML_COMPOSITOR_STYLES[compositorKind as string].bg,
+                  color: XML_COMPOSITOR_STYLES[compositorKind as string].color,
+                }}
+              >
+                <CompositorIcon size={14} />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{XML_COMPOSITOR_TITLES[compositorKind as string]}</TooltipContent>
+          </Tooltip>
+        ) : label}
+        {showTopTargetBadge ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                aria-label={`Add target: ${addTargetLabel}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  marginLeft: 6,
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  border: '1px solid var(--graph-node-border)',
+                  background: 'var(--graph-node-bg-subtle)',
+                  color: 'var(--graph-node-muted)',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  textTransform: 'uppercase',
+                  verticalAlign: 'middle',
+                  cursor: 'help',
+                }}
+              >
+                {addTargetLabel}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{addTargetTooltip}</TooltipContent>
+          </Tooltip>
+        ) : null}
         {data.imported && (
           <Tooltip>
             <TooltipTrigger asChild>
               <span style={{ display: 'inline-flex', alignItems: 'center', marginLeft: 5, verticalAlign: 'middle', flexShrink: 0, cursor: 'help' }}>
-                <Link2 size={13} color="#7b4397" />
+                <Link2 size={13} color="var(--color-accent-10)" />
               </span>
             </TooltipTrigger>
             <TooltipContent>{typeof data.$ref === 'string' ? `Imported from ${data.$ref}` : 'Imported definition (create local override to change)'}</TooltipContent>
@@ -215,7 +397,7 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
             <Tooltip>
               <TooltipTrigger asChild>
                 <button aria-label="Node description" className={styles.nodeIcon} style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer' }}>
-                  <AlertCircle size={16} color="#d9822b" />
+                  <AlertCircle size={16} color="var(--color-accent-10)" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{renderTooltipContentChildren(data.description)}</TooltipContent>
@@ -225,7 +407,7 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
             <Tooltip>
               <TooltipTrigger asChild>
                 <button aria-label="Node comment" className={styles.nodeIcon} style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer' }}>
-                  <FileText size={16} color="#6e7191" />
+                  <FileText size={16} color="var(--graph-node-muted)" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{renderTooltipContentChildren((data as any).$comment)}</TooltipContent>
@@ -234,16 +416,41 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        {renderBadges(badges)}
+        {renderBadges(filteredBadges)}
         {Object.entries(data).map(([key, value]) => {
-          if (value === undefined) return null;
-          const hidden = ['label', 'id', 'parent', 'type', 'ofType', 'required', 'enum', 'items', 'default', 'title', 'description', '$comment', 'patternKey', 'typeUnion', 'isAdditionalProperties', 'additionalProperties', 'minProperties', 'maxProperties'];
+          if (value === undefined || value === null || value === '' || typeof value === 'boolean') return null;
+          // Hide objects and arrays from being displayed as badges (would show as [object Object])
+          if (typeof value === 'object') return null;
+          const hidden = [
+            // JSON Schema properties
+            'label', 'id', 'parent', 'type', 'ofType', 'required', 'enum', 'items', 'default', 'title', 'description', '$comment', 'patternKey', 'typeUnion', 'isAdditionalProperties', 'additionalProperties', 'minProperties', 'maxProperties', '$ref',
+            // XML Schema metadata (path, kind, etc.)
+            'xmlPath', 'xmlNodeKind', 'xmlName', 'xmlElementType', 'xmlHasInlineComplexType', 'xmlInlineComplexTypeName', 'xmlSimpleTypeMode', 'xmlBase', 'xmlMemberTypes', 'xmlItemType', 'xmlEnumerations', 'xmlListValues', 'xmlFacets', 'xmlUnionReferencedEnumerations', 'xmlAttributes', 'xmlAvailableTypes', 'xmlAnyAttribute', 'xmlAnyAttributeNamespace', 'xmlIsRef', 'xmlHasRefExpansion', 'xmlReadOnlySource', 'xmlIsAnonymous', 'xmlAttributeInlineSimpleType', 'xmlHasInlineSimpleType', 'xmlAttributeReferencedEnumerations', 'xmlAttributeReferencedTypeName', 'xmlMyTypeNames', 'xmlMyElementNames', 'xmlAnnotation', 'xmlMixed', 'xmlDoc', 'xmlPropertyMap', 'xmlSchemaNodeData', 'xmlns', 'xmlImports',
+            // xs:annotation and xs:import node properties (displayed in node content, not as badges)
+            'xmlAnnotationText', 'xmlAnnotationIndex', 'xmlImportNamespace', 'xmlImportSchemaLocation', 'xmlImportIndex',
+            // xs:complexContent inheritance metadata and xs:substitutionGroup metadata (used only to compute the inheritance-group bounding box, never shown as a badge)
+            'xmlExtendsType', 'xmlComplexContentEnabled', 'xmlMyComplexTypeNames', 'xmlInheritedFrom', 'xmlSubstitutionGroupParent', 'xmlHasSubstitutionExpansion',
+            // xs:attributeGroup ref metadata (drives the isRef badge tooltip, not a separate badge)
+            'xmlAttributeGroupRef',
+            // XML Attribute properties
+            'xmlAttributeType', 'xmlAttributeUse', 'xmlMinOccurs', 'xmlMaxOccurs',
+            // xs:any wildcard content particle properties
+            'xmlAnyNamespace', 'xmlAnyProcessContents',
+            // XML annotation/documentation (edited in RHS, not shown as badges)
+            'xmlAnnotation', 'xmlAnnotations',
+            // XML Schema root special attributes (edited in RHS, not shown as badges)
+            'xmlTargetNamespace', 'xmlElementFormDefault', 'xmlAttributeFormDefault', 'xmlBlockDefault', 'xmlFinalDefault', 'xmlVersion', 'xmlId', 'xmlLang', 'xmlnsXsi', 'xsiSchemaLocation', 'xmlnsNamespaces',
+            // XML mutation operations
+            'xmlAddAttribute', 'xmlRemoveAttributeIndex', 'xmlUpdateAttributeIndex',
+            // Generic per-node collapse/expand-children toggle metadata (rendered as a button, not a badge)
+            'hasChildren', 'childrenCollapsed', 'onToggleChildren',
+          ];
           if (hidden.includes(key)) return null;
           if (key === 'format') {
             return (
               <span key={key} style={{
                 display: 'inline-block',
-                color: '#fb8c00',
+                  color: 'var(--color-accent-10)',
                 fontWeight: 700,
                 marginRight: 8,
                 marginBottom: 2,
@@ -255,7 +462,7 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
             return (
               <Tooltip key={key}>
                 <TooltipTrigger asChild>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', cursor: 'default', color: '#7b4397' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', cursor: 'default', color: 'var(--color-accent-10)' }}>
                     <Regex size={13} />
                   </span>
                 </TooltipTrigger>
@@ -263,19 +470,20 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
               </Tooltip>
             );
           }
+          if (key === 'xmlAttributeDefault') return null;
           if (Object.prototype.hasOwnProperty.call(BADGE_DEFS, key)) return null;
           if (key === 'imported' && value === true) {
             return (
               <span key={key} style={{
                 display: 'inline-block',
-                background: '#fff4e5',
-                color: '#d9822b',
+                  background: 'color-mix(in srgb, var(--color-accent-7) 16%, var(--graph-node-bg))',
+                  color: 'var(--color-accent-10)',
                 borderRadius: 8,
                 padding: '2px 8px',
                 fontSize: 12,
                 fontWeight: 700,
                 letterSpacing: '0.03em',
-                border: '1px solid #ffd9b3',
+                  border: '1px solid var(--color-accent-6)',
                 marginRight: 4,
                 marginBottom: 2,
               }}>imported</span>
@@ -285,21 +493,31 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
           return (
             <span key={key} style={{
               display: 'inline-block',
-              background: '#eaf6ff',
-              color: '#2176c7',
+                background: 'var(--graph-node-bg-subtle)',
+                color: 'var(--graph-node-text)',
               borderRadius: 8,
               padding: '2px 8px',
               fontSize: 12,
               fontWeight: 500,
               letterSpacing: '0.03em',
-              border: '1px solid #b3d4fc',
+                border: '1px solid var(--graph-node-border)',
               marginRight: 4,
               marginBottom: 2,
-            }}>{key}: {String(value)}</span>
+            }}>{String(value)}</span>
           );
         })}
       </div>
-      <Handle type="source" position={Position.Right} style={{ background: '#00e676', width: 10, height: 10, borderRadius: 5 }} />
+      <Handle id="source-Left" type="source" position={Position.Left} style={{ background: 'var(--color-accent-7)', width: 10, height: 10, borderRadius: 5 }} />
+      <Handle id="source-Right" type="source" position={Position.Right} style={{ background: 'var(--color-accent-7)', width: 10, height: 10, borderRadius: 5 }} />
+      {canToggleXmlNodeChildren(data) && (
+        <button
+          className={styles.variantEdgeToggle}
+          onClick={(e: React.MouseEvent) => { e.stopPropagation(); (data as any).onToggleChildren?.((data as any).id); }}
+          title={(data as any).childrenCollapsed ? 'Expand children' : 'Collapse children'}
+        >
+          {(data as any).childrenCollapsed ? '+' : '\u2212'}
+        </button>
+      )}
     </div>
   );
 };
@@ -307,43 +525,146 @@ export const CustomNode = ({ data }: { data: SchemaNodeData & { required?: boole
 // Simple SchemaCard component for displaying label and type
 export const SchemaCard = ({ label, type, imported }: { label: string; type: SchemaNodeType; imported?: boolean }) => (
   <div style={{
-    background: '#f5f5f5',
-    border: '1px solid #b3e6b3',
+    background: 'var(--graph-node-bg)',
+    border: '1px solid var(--graph-node-border)',
     borderRadius: 8,
     padding: '8px 14px',
     marginBottom: 8,
     minWidth: 100,
     fontSize: 15,
     fontWeight: 500,
-    color: '#2176c7',
+    color: 'var(--graph-node-text)',
     display: 'inline-block',
   }}>
     {label}{imported && (
-      <span title="Imported definition (create local override to change)" style={{ color: '#d9822b', marginLeft: 6 }}>*</span>
-    )} <span style={{ color: '#888', fontWeight: 400 }}>({type})</span>
+      <span title="Imported definition (create local override to change)" style={{ color: 'var(--color-accent-10)', marginLeft: 6 }}>*</span>
+    )} <span style={{ color: 'var(--graph-node-muted)', fontWeight: 400 }}>({type})</span>
   </div>
 );
 
 // Root node as a group box with a property card
 export const RootNode: React.FC<{ data: SchemaNodeData }> = ({ data }) => (
-  <div style={{ background: '#e8fbe8', border: '2px dashed #7ed957', borderRadius: 12, padding: '18px' }}>
+  <div style={{ background: 'var(--graph-node-bg-subtle)', border: '2px dashed var(--graph-node-border-accent)', borderRadius: 12, padding: '18px', position: 'relative' }}>
+    <Handle id="target-Left" type="target" position={Position.Left} style={{ display: 'none' }} />
+    <Handle id="source-Right" type="source" position={Position.Right} />
     <div className="root-node" style={{ pointerEvents: 'none', cursor: 'default' }}>
       <SchemaCard label={data.label} type={data.type} imported={data.imported} />
     </div>
+    {canToggleXmlNodeChildren(data) && (
+      <button
+        className={styles.variantEdgeToggle}
+        style={{ pointerEvents: 'auto' }}
+        onClick={(e: React.MouseEvent) => { e.stopPropagation(); (data as any).onToggleChildren?.((data as any).id); }}
+        title={(data as any).childrenCollapsed ? 'Expand children' : 'Collapse children'}
+      >
+        {(data as any).childrenCollapsed ? '+' : '\u2212'}
+      </button>
+    )}
   </div>
 );
 
 // Properties group node type
 export const PropertiesGroupNode = ({ children }: { children?: React.ReactNode }) => (
-  <div style={{ background: '#e8fbe8', border: '2px dashed #7ed957', borderRadius: 12, padding: '18px' }}>{children}</div>
+  <div style={{ background: 'var(--graph-node-bg-subtle)', border: '2px dashed var(--graph-node-border-accent)', borderRadius: 12, padding: '18px' }}>{children}</div>
 );
 
 // Items group node type
 export const ItemsGroupNode = ({ data }: { data: SchemaNodeData }) => (
-  <div style={{ background: '#e8fbe8', border: '2px dashed #7ed957', borderRadius: 12, padding: '18px' }}>
+  <div style={{ background: 'var(--graph-node-bg-subtle)', border: '2px dashed var(--graph-node-border-accent)', borderRadius: 12, padding: '18px' }}>
     <SchemaCard label={data.label} type={data.type} imported={data.imported} />
   </div>
 );
+
+// Decorative background box drawn behind an XML element/complexType node and the
+// descendant nodes it inherited via `xs:complexContent`/`xs:extension` (or `xs:restriction`)
+// — purely visual, not draggable/selectable; sized and positioned by the caller (relayoutNodes)
+// to bound the owning node together with its inherited-from-base-type children.
+export const InheritanceGroupNode = ({ data }: { data: any }) => (
+  <div
+    style={{
+      width: '100%',
+      height: '100%',
+      boxSizing: 'border-box',
+      background: 'var(--graph-node-bg-subtle)',
+      border: '2px dashed var(--graph-node-border-accent)',
+      borderRadius: 12,
+      pointerEvents: 'none',
+    }}
+  >
+    {data?.label && (
+      <div style={{ padding: '4px 10px', fontSize: 11, opacity: 0.7 }}>{data.label}</div>
+    )}
+  </div>
+);
+
+// Annotation node - displays schema annotations with their documentation text
+export const AnnotationNode = ({ data }: { data: any }) => {
+  const text = data?.xmlAnnotationText || '';
+  const truncatedText = text.length > 100 ? text.substring(0, 100) + '...' : text;
+  const handleStyle = { background: '#daa520', width: 8, height: 8, borderRadius: 4 };
+  
+  return (
+    <div
+      style={{
+        padding: '10px 12px',
+        background: 'var(--color-error-3)',
+        border: '1.5px solid var(--color-error-7)',
+        borderRadius: 8,
+        fontSize: 12,
+        color: 'var(--color-error-11)',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        lineHeight: 1.4,
+        maxWidth: 280,
+        wordWrap: 'break-word',
+        whiteSpace: 'pre-wrap',
+        cursor: 'grab',
+      }}
+    >
+      <Handle id="target-Left" type="target" position={Position.Left} style={handleStyle} />
+      <div style={{ fontWeight: 600, fontSize: 11, color: 'var(--color-error-11)', marginBottom: 6 }}>
+        Annotation
+      </div>
+      <div style={{ whiteSpace: 'normal' }}>{truncatedText}</div>
+    </div>
+  );
+};
+
+// Import node - displays xs:import namespace and schemaLocation
+export const ImportNode = ({ data }: { data: any }) => {
+  const namespace = data?.xmlImportNamespace || '(no namespace)';
+  const schemaLocation = data?.xmlImportSchemaLocation || '(no location)';
+  const handleStyle = { background: '#2563eb', width: 8, height: 8, borderRadius: 4 };
+  
+  return (
+    <div
+      style={{
+        padding: '10px 12px',
+        background: 'var(--color-info-3)',
+        border: '1.5px solid var(--color-info-7)',
+        borderRadius: 8,
+        fontSize: 12,
+        color: 'var(--color-info-11)',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        lineHeight: 1.4,
+        maxWidth: 280,
+        wordWrap: 'break-word',
+        whiteSpace: 'pre-wrap',
+        cursor: 'grab',
+      }}
+    >
+      <Handle id="target-Left" type="target" position={Position.Left} style={handleStyle} />
+      <div style={{ fontWeight: 600, fontSize: 11, color: 'var(--color-info-11)', marginBottom: 4 }}>
+        Import
+      </div>
+      <div style={{ fontSize: 11, marginBottom: 3 }}>
+        <strong>Namespace:</strong> {namespace}
+      </div>
+      <div style={{ fontSize: 11 }}>
+        <strong>Location:</strong> {schemaLocation}
+      </div>
+    </div>
+  );
+};
 
 // Combiner node — compact visual node: fork icon dropdown + count badge
 export const CombinerNode = ({ data }: { data: any }) => {
@@ -379,7 +700,8 @@ export const CombinerNode = ({ data }: { data: any }) => {
 
   return (
     <div className={styles.combinerNode}>
-      <Handle type="target" position={Position.Left} style={{ background: 'var(--color-accent-7, #7c3aed)', width: 8, height: 8, borderRadius: 4 }} />
+      <Handle id="target-Left" type="target" position={Position.Left} style={{ background: 'var(--color-accent-7, #7c3aed)', width: 8, height: 8, borderRadius: 4 }} />
+      <Handle id="target-Right" type="target" position={Position.Right} style={{ background: 'var(--color-accent-7, #7c3aed)', width: 8, height: 8, borderRadius: 4 }} />
       <div className={styles.combinerBody}>
         {/* SVG type dropdown */}
         <div className={styles.combinerTypeDropdown} ref={dropdownRef}>
@@ -422,11 +744,8 @@ export const CombinerNode = ({ data }: { data: any }) => {
         )}
       </div>
       {/* Right-edge expand/collapse toggle — always visible */}
-      <Handle
-        type="source"
-        position={Position.Right}
-        style={{ background: 'transparent', border: 'none', width: 22, height: 22, borderRadius: 11, right: -11, zIndex: 1 }}
-      />
+      <Handle id="source-Left" type="source" position={Position.Left} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
+      <Handle id="source-Right" type="source" position={Position.Right} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
       <button
         className={styles.combinerEdgeToggle}
         onClick={(e: React.MouseEvent) => { e.stopPropagation(); onToggleVariants && onToggleVariants(id); }}
@@ -465,7 +784,7 @@ export const VariantNode = ({ data }: { data: any }) => {
   const expandable = isExpandableVariant(data);
   return (
     <div className={`${styles.variantNode}${expandable ? '' : ` ${styles.variantNodePrimitive}`}`}>
-      <Handle type="target" position={Position.Left} style={{ background: '#7c3aed', width: 8, height: 8, borderRadius: 4 }} />
+      <Handle id="target-Left" type="target" position={Position.Left} style={{ background: 'var(--color-accent-7)', width: 8, height: 8, borderRadius: 4 }} />
       <div className={styles.variantNodeHeader}>
         <div className={styles.variantNodeTitle}>
           <span>{(variantIndex ?? 0) + 1}. {label}</span>
@@ -486,12 +805,8 @@ export const VariantNode = ({ data }: { data: any }) => {
       {/* Expand/collapse toggle — only shown when variant has children to expand */}
       {expandable && (
         <>
-          <Handle
-            type="source"
-            position={Position.Right}
-            style={{ background: 'transparent', border: 'none', width: 20, height: 20, borderRadius: 10, right: -10, cursor: 'pointer' }}
-            onClick={(e: React.MouseEvent) => { e.stopPropagation(); onToggleVariant && onToggleVariant(id); }}
-          />
+          <Handle id="source-Left" type="source" position={Position.Left} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
+          <Handle id="source-Right" type="source" position={Position.Right} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
           <button
             className={styles.variantEdgeToggle}
             onClick={(e: React.MouseEvent) => { e.stopPropagation(); onToggleVariant && onToggleVariant(id); }}
@@ -503,7 +818,50 @@ export const VariantNode = ({ data }: { data: any }) => {
           </button>
         </>
       )}
+      {!expandable && (
+        <>
+          <Handle id="source-Top" type="source" position={Position.Top} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
+          <Handle id="source-Right" type="source" position={Position.Right} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
+          <Handle id="source-Bottom" type="source" position={Position.Bottom} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
+          <Handle id="source-Left" type="source" position={Position.Left} style={{ background: 'transparent', border: 'none', width: 8, height: 8, borderRadius: 4 }} />
+        </>
+      )}
     </div>
+  );
+};
+
+// Edge that renders a small cardinality label (minOccurs/maxOccurs) beside its
+// target node's incoming handle, e.g. "0..1", "1..∞" — used for XML element/
+// compositor edges where `data.cardinality` is set.
+export const CardinalityEdge = ({
+  id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd, data,
+}: EdgeProps) => {
+  const [edgePath] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+  const cardinality = (data as any)?.cardinality as string | undefined;
+
+  // Nudge the label out from the target node's connecting side, toward the edge.
+  const LABEL_OFFSET = 20;
+  let labelX = targetX;
+  let labelY = targetY;
+  if (targetPosition === Position.Left) labelX = targetX - LABEL_OFFSET;
+  else if (targetPosition === Position.Right) labelX = targetX + LABEL_OFFSET;
+  else if (targetPosition === Position.Top) labelY = targetY - LABEL_OFFSET;
+  else labelY = targetY + LABEL_OFFSET;
+
+  return (
+    <>
+      <BaseEdge id={id} path={edgePath} style={style} markerEnd={markerEnd} />
+      {cardinality && (
+        <EdgeLabelRenderer>
+          <div
+            className={styles.cardinalityLabel}
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+          >
+            {cardinality}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
   );
 };
 
@@ -511,11 +869,20 @@ export const VariantNode = ({ data }: { data: any }) => {
 export const nodeTypes: { [key: string]: React.FC<any> } = {
   root: RootNode,
   property: CustomNode,
+  globalType: GlobalTypeNode,
   enum: EnumNode,
   combiner: CombinerNode,
   variant: VariantNode,
   propertiesGroup: PropertiesGroupNode,
   itemsGroup: ItemsGroupNode,
+  inheritanceGroup: InheritanceGroupNode,
+  annotation: AnnotationNode,
+  import: ImportNode,
+};
+
+// Define edgeTypes
+export const edgeTypes: { [key: string]: React.FC<any> } = {
+  cardinality: CardinalityEdge,
 };
 
 // Only define a root node as needed (empty schema)

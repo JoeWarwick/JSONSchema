@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
@@ -6,7 +6,7 @@ export default defineConfig({
   expect: { timeout: 5000 },
   fullyParallel: true,
   webServer: {
-    command: 'npm run dev',
+    command: 'npm run dev:full',
     port: 5173,
     timeout: 120000,
     reuseExistingServer: process.env.CI ? false : true,
@@ -15,13 +15,15 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'http://localhost:5173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // Emulate dark color scheme for all tests
+    colorScheme: 'dark',
     launchOptions: {
       args: ['--start-maximized'], // Add start-maximized argument
     },
     headless: false,
-    viewport: { width: 1280, height: 960 }, // Set a specific, reasonable size
+    viewport: null, // Use the native browser window size
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', use: { browserName: 'chromium', viewport: null } },
   ],
 });

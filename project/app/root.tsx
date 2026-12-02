@@ -4,6 +4,7 @@ import type { Route } from "./+types/root";
 import { Toaster } from "./components/ui/toaster/toaster";
 import { Toaster as SonnerToaster } from "./components/ui/sonner/sonner";
 import { TooltipProvider } from "./components/ui/tooltip/tooltip";
+import { LocaleProvider } from "./i18n";
 import colorSchemeApi from "@dazl/color-scheme/client?url";
 
 import "./styles/reset.css";
@@ -15,7 +16,6 @@ import "./styles/tokens/decorations.css";
 import "./styles/tokens/spacings.css";
 import "./styles/tokens/typography.css";
 import "./styles/theme.css";
-import { useColorScheme } from "@dazl/color-scheme/react";
 import favicon from "/favicon.svg";
 
 export const links: Route.LinksFunction = () => [
@@ -37,10 +37,9 @@ export const links: Route.LinksFunction = () => [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { rootCssClass, resolvedScheme } = useColorScheme();
   return (
-    <html lang="en" suppressHydrationWarning className={rootCssClass} style={{ colorScheme: resolvedScheme }}>
-      <head>
+    <html lang="en" suppressHydrationWarning>
+      <head suppressHydrationWarning>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
@@ -48,11 +47,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <TooltipProvider>
-          {children}
-        </TooltipProvider>
-        <Toaster />
-        <SonnerToaster />
+        <LocaleProvider>
+          <TooltipProvider>
+            {children}
+          </TooltipProvider>
+          <Toaster />
+          <SonnerToaster />
+        </LocaleProvider>
         <ScrollRestoration />
         <Scripts />
       </body>
