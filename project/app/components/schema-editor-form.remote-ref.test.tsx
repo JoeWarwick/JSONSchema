@@ -1,13 +1,14 @@
+import { after as afterAll, before as beforeAll, describe, it } from 'node:test';
+import { assertDom, mockFunction } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { SchemaEditorForm } from './schema-editor-form';
 import { TooltipProvider } from './ui/tooltip/tooltip';
 import { resolveSchema } from '~/utils/schema-resolver';
 
 describe('SchemaEditorForm with remote-ref resolved schema', () => {
   beforeAll(() => {
-    (global as any).fetch = jest.fn().mockImplementation(async (url: string) => {
+    (global as any).fetch = mockFunction().mock.mockImplementation(async (url: string) => {
       if (url === 'https://example.com/user-profile.schema.json' || url.endsWith('/user-profile.schema.json')) {
         const remoteSchema = {
           $id: 'https://example.com/user-profile.schema.json',
@@ -42,7 +43,7 @@ describe('SchemaEditorForm with remote-ref resolved schema', () => {
     } as any;
 
     const resolved = await resolveSchema(unresolved as any);
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
     const isSchemaImportedStub = (n: any) => !!(n && (n.$ref || n.__from || (Array.isArray(n?.allOf) && n.allOf.some((e: any) => e && typeof e === 'object' && e.$ref))));
     render(
       <TooltipProvider>
@@ -53,10 +54,10 @@ describe('SchemaEditorForm with remote-ref resolved schema', () => {
     // With dynamic loading of 3rd level $refs, the emergencyContact property should be rendered
     // as marked with a REF badge indicating it's an unresolved import
     const emergencyContactName = await screen.findByDisplayValue('emergencyContact');
-    expect(emergencyContactName).toBeInTheDocument();
+    assertDom(emergencyContactName, 'in-document', undefined, false);
     
     // The property should be marked with the REF badge
     const refBadge = await screen.findByText('REF');
-    expect(refBadge).toBeInTheDocument();
+    assertDom(refBadge, 'in-document', undefined, false);
   });
 });

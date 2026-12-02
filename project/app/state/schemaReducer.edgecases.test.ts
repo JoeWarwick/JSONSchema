@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { getEditorSchema } from "~/state/schemaReducer";
 
 describe('schemaReducer edge cases', () => {
@@ -15,9 +17,9 @@ describe('schemaReducer edge cases', () => {
 
     const state: any = { source: null, resolvedCache: resolved, derefInProgress: false, sourceIsObject: false };
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
+    assertBoolean(editor, true, false);
     // properties exposing $anchor are removed from the editor view
-    expect(editor.properties.product).toBeUndefined();
+    assertEqual(editor.properties.product, undefined, false, false);
   });
 
   test('prunes defs referenced by other defs (no duplicate inline copy)', () => {
@@ -30,13 +32,13 @@ describe('schemaReducer edge cases', () => {
 
     const state: any = { source, resolvedCache: null, derefInProgress: false, sourceIsObject: false };
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
+    assertBoolean(editor, true, false);
     // order should be exposed
-    expect(editor.properties.order).toBeTruthy();
+    assertBoolean(editor.properties.order, true, false);
     // product should be pruned because it's referenced by order
-    expect(editor.properties.product).toBeUndefined();
+    assertEqual(editor.properties.product, undefined, false, false);
     // no top-level $defs
-    expect(editor.$defs).toBeUndefined();
+    assertEqual(editor.$defs, undefined, false, false);
   });
 
   test('resolved payload with nested $defs still yields editor without top-level $defs', () => {
@@ -53,9 +55,9 @@ describe('schemaReducer edge cases', () => {
 
     const state: any = { source: null, resolvedCache: resolved, derefInProgress: false, sourceIsObject: false };
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
-    expect(editor.properties.outer).toBeTruthy();
+    assertBoolean(editor, true, false);
+    assertBoolean(editor.properties.outer, true, false);
     // editor must not expose top-level $defs
-    expect(editor.$defs).toBeUndefined();
+    assertEqual(editor.$defs, undefined, false, false);
   });
 });

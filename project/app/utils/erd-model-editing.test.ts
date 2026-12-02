@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { arrayContaining, assertEqual, assertLength, assertPartial, objectContaining } from '~/test/node-test-helpers';
 import { addErdRelationship, addErdTable, addErdTableColumn, deleteErdRelationship, deleteErdTable, deleteErdTableColumn, normalizeErdModel, relatedRelationships, renameErdTable, reorderErdTableColumns, updateErdRelationship, updateErdTableColumn } from './erd-model-editing';
 import type { ErdModel } from '../types/erd';
 
@@ -68,11 +70,11 @@ function relationshipFreeModel(): ErdModel {
 describe('erd-model-editing', () => {
   it('renames a table and keeps relationships and foreign keys aligned', () => {
     const model = renameErdTable(sampleModel(), 'Department', 'Faculty');
-    expect(model.tables.some((table) => table.id === 'Faculty')).toBe(true);
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({ dependentTable: 'Faculty', principalTable: 'Instructor', id: 'Faculty->Instructor:InstructorID' }),
-    ]));
-    expect(model.tables.find((table) => table.id === 'Faculty')?.columns.find((column) => column.name === 'InstructorID')).toMatchObject({ isForeignKey: true, foreignKeyTarget: 'Instructor' });
+    assertEqual(model.tables.some((table) => table.id === 'Faculty'), true, false, false);
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({ dependentTable: 'Faculty', principalTable: 'Instructor', id: 'Faculty->Instructor:InstructorID' }),
+    ]), true, false);
+    assertPartial(model.tables.find((table) => table.id === 'Faculty')?.columns.find((column) => column.name === 'InstructorID'), { isForeignKey: true, foreignKeyTarget: 'Instructor' }, false);
   });
 
   it('updates relationship endpoints and re-syncs dependent foreign keys', () => {
@@ -81,10 +83,10 @@ describe('erd-model-editing', () => {
       principalTable: 'Department',
       foreignKeyColumns: ['DepartmentID'],
     }));
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({ principalTable: 'Department', dependentTable: 'Department', foreignKeyColumns: ['DepartmentID'], id: 'Department->Department:DepartmentID' }),
-    ]));
-    expect(model.tables.find((table) => table.id === 'Department')?.columns.find((column) => column.name === 'DepartmentID')).toMatchObject({ isForeignKey: true, foreignKeyTarget: 'Department' });
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({ principalTable: 'Department', dependentTable: 'Department', foreignKeyColumns: ['DepartmentID'], id: 'Department->Department:DepartmentID' }),
+    ]), true, false);
+    assertPartial(model.tables.find((table) => table.id === 'Department')?.columns.find((column) => column.name === 'DepartmentID'), { isForeignKey: true, foreignKeyTarget: 'Department' }, false);
   });
 
   it('renames a column and updates relationship foreign key columns', () => {
@@ -97,19 +99,19 @@ describe('erd-model-editing', () => {
       foreignKeyTarget: 'Instructor',
     });
 
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({ foreignKeyColumns: ['AdvisorID'], id: 'Department->Instructor:AdvisorID' }),
-    ]));
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({ foreignKeyColumns: ['AdvisorID'], id: 'Department->Instructor:AdvisorID' }),
+    ]), true, false);
   });
 
   it('adds a new entity with a default primary key', () => {
     const { model, tableId } = addErdTable(sampleModel());
 
-    expect(tableId).toBe('NewEntity');
-    expect(model.tables.some((table) => table.id === 'NewEntity')).toBe(true);
-    expect(model.tables.find((table) => table.id === 'NewEntity')?.columns).toEqual([
-      expect.objectContaining({ name: 'ID', isPrimaryKey: true, isForeignKey: false }),
-    ]);
+    assertEqual(tableId, 'NewEntity', false, false);
+    assertEqual(model.tables.some((table) => table.id === 'NewEntity'), true, false, false);
+    assertEqual(model.tables.find((table) => table.id === 'NewEntity')?.columns, [
+      objectContaining({ name: 'ID', isPrimaryKey: true, isForeignKey: false }),
+    ], true, false);
   });
 
   it('deletes an entity and removes relationships and node positions', () => {
@@ -118,53 +120,53 @@ describe('erd-model-editing', () => {
       nodePositions: { Department: { x: 1, y: 2 }, Instructor: { x: 3, y: 4 } },
     }, 'Department');
 
-    expect(model.tables.some((table) => table.id === 'Department')).toBe(false);
-    expect(model.relationships).toHaveLength(0);
-    expect(model.nodePositions).toEqual({ Instructor: { x: 3, y: 4 } });
+    assertEqual(model.tables.some((table) => table.id === 'Department'), false, false, false);
+    assertLength(model.relationships, 0, false);
+    assertEqual(model.nodePositions, { Instructor: { x: 3, y: 4 } }, true, false);
   });
 
   it('adds a new property with a unique default name', () => {
     const model = addErdTableColumn(sampleModel(), 'Department');
 
-    expect(model.tables.find((table) => table.id === 'Department')?.columns.map((column) => column.name)).toEqual([
+    assertEqual(model.tables.find((table) => table.id === 'Department')?.columns.map((column) => column.name), [
       'DepartmentID',
       'InstructorID',
       'NewProperty',
-    ]);
+    ], true, false);
   });
 
   it('deletes a property and removes relationships that depended on it', () => {
     const model = deleteErdTableColumn(sampleModel(), 'Department', 'InstructorID');
 
-    expect(model.tables.find((table) => table.id === 'Department')?.columns.some((column) => column.name === 'InstructorID')).toBe(false);
-    expect(model.relationships).toHaveLength(0);
+    assertEqual(model.tables.find((table) => table.id === 'Department')?.columns.some((column) => column.name === 'InstructorID'), false, false, false);
+    assertLength(model.relationships, 0, false);
   });
 
   it('reorders properties within a table', () => {
     const model = reorderErdTableColumns(sampleModel(), 'Department', 'InstructorID', 'DepartmentID');
 
-    expect(model.tables.find((table) => table.id === 'Department')?.columns.map((column) => column.name)).toEqual([
+    assertEqual(model.tables.find((table) => table.id === 'Department')?.columns.map((column) => column.name), [
       'InstructorID',
       'DepartmentID',
-    ]);
+    ], true, false);
   });
 
   it('adds a relationship and reuses an existing foreign key column when available', () => {
     const model = addErdRelationship(relationshipFreeModel(), 'Department', 'Instructor');
 
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({ dependentTable: 'Department', principalTable: 'Instructor', foreignKeyColumns: ['InstructorID'], id: 'Department->Instructor:InstructorID' }),
-    ]));
-    expect(model.tables.find((table) => table.id === 'Department')?.columns.map((column) => column.name)).toEqual([
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({ dependentTable: 'Department', principalTable: 'Instructor', foreignKeyColumns: ['InstructorID'], id: 'Department->Instructor:InstructorID' }),
+    ]), true, false);
+    assertEqual(model.tables.find((table) => table.id === 'Department')?.columns.map((column) => column.name), [
       'DepartmentID',
       'InstructorID',
-    ]);
-    expect(model.tables.find((table) => table.id === 'Department')?.navigations).toEqual([
-      expect.objectContaining({ name: 'Instructor', targetTable: 'Instructor', cardinality: 'one' }),
-    ]);
-    expect(model.tables.find((table) => table.id === 'Instructor')?.navigations).toEqual([
-      expect.objectContaining({ name: 'Departments', targetTable: 'Department', cardinality: 'many' }),
-    ]);
+    ], true, false);
+    assertEqual(model.tables.find((table) => table.id === 'Department')?.navigations, [
+      objectContaining({ name: 'Instructor', targetTable: 'Instructor', cardinality: 'one' }),
+    ], true, false);
+    assertEqual(model.tables.find((table) => table.id === 'Instructor')?.navigations, [
+      objectContaining({ name: 'Departments', targetTable: 'Department', cardinality: 'many' }),
+    ], true, false);
   });
 
   it('names self-referential relationships parent and children by default', () => {
@@ -183,26 +185,26 @@ describe('erd-model-editing', () => {
       diagnostics: [],
     }, 'Node', 'Node');
 
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({
         dependentTable: 'Node',
         principalTable: 'Node',
         dependentNavigation: 'Parent',
         principalNavigation: 'Children',
       }),
-    ]));
-    expect(model.tables.find((table) => table.id === 'Node')?.navigations).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'Parent', targetTable: 'Node', cardinality: 'one' }),
-      expect.objectContaining({ name: 'Children', targetTable: 'Node', cardinality: 'many' }),
-    ]));
+    ]), true, false);
+    assertEqual(model.tables.find((table) => table.id === 'Node')?.navigations, arrayContaining([
+      objectContaining({ name: 'Parent', targetTable: 'Node', cardinality: 'one' }),
+      objectContaining({ name: 'Children', targetTable: 'Node', cardinality: 'many' }),
+    ]), true, false);
   });
 
   it('deletes a relationship by id', () => {
     const model = deleteErdRelationship(sampleModel(), 'Department->Instructor:InstructorID');
 
-    expect(model.relationships).toHaveLength(0);
-    expect(model.tables.find((table) => table.id === 'Department')?.navigations).toHaveLength(0);
-    expect(model.tables.find((table) => table.id === 'Instructor')?.navigations).toHaveLength(0);
+    assertLength(model.relationships, 0, false);
+    assertLength(model.tables.find((table) => table.id === 'Department')?.navigations, 0, false);
+    assertLength(model.tables.find((table) => table.id === 'Instructor')?.navigations, 0, false);
   });
 
   it('deletes an entity and removes navigations pointing at it', () => {
@@ -214,13 +216,13 @@ describe('erd-model-editing', () => {
       } : table),
     }, 'Instructor');
 
-    expect(model.tables.some((table) => table.id === 'Instructor')).toBe(false);
-    expect(model.tables.find((table) => table.id === 'Department')?.navigations).toHaveLength(0);
+    assertEqual(model.tables.some((table) => table.id === 'Instructor'), false, false, false);
+    assertLength(model.tables.find((table) => table.id === 'Department')?.navigations, 0, false);
   });
 
   it('finds relationships related to a table', () => {
     const model = normalizeErdModel(sampleModel());
-    expect(relatedRelationships(model, 'Department')).toHaveLength(1);
+    assertLength(relatedRelationships(model, 'Department'), 1, false);
   });
 
   it('infers missing relationships from foreign keys and navigations', () => {
@@ -249,8 +251,8 @@ describe('erd-model-editing', () => {
       diagnostics: [],
     });
 
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({
         dependentTable: 'Department',
         principalTable: 'Instructor',
         foreignKeyColumns: ['InstructorID'],
@@ -258,6 +260,6 @@ describe('erd-model-editing', () => {
         principalNavigation: 'Departments',
         explicit: false,
       }),
-    ]));
+    ]), true, false);
   });
 });

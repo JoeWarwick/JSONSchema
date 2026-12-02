@@ -1,6 +1,7 @@
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { assertContains, assertDom, assertEqual, assertLength, mockFunction } from '~/test/node-test-helpers';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import WorkspaceRoute from '../routes/workbench';
 import { contentFingerprint, createWorkbench, parseWorkspace, WORKSPACE_STORAGE_KEY } from '../state/workspace';
 import { flattenTransformNodes, OUTPUT_BUNDLE_NAMESPACE, parseTransform, TRANSFORM_STORAGE_KEY, xmlStructure } from '../utils/transform';
@@ -33,9 +34,9 @@ function selectMapping(source: string, target: string, mode = 'value', templateM
 
 async function selectSources() {
   fireEvent.change(screen.getByLabelText('Source datasource'), { target: { value: 'orders' } });
-  await waitFor(() => expect(screen.getByLabelText('Source datasource')).not.toBeDisabled());
+  await waitFor(() => assertDom(screen.getByLabelText('Source datasource'), 'disabled', undefined, true));
   fireEvent.change(screen.getByLabelText('Target datasource'), { target: { value: 'invoices' } });
-  await waitFor(() => expect(screen.getByLabelText('Target datasource')).not.toBeDisabled());
+  await waitFor(() => assertDom(screen.getByLabelText('Target datasource'), 'disabled', undefined, true));
 }
 
 describe('Transform workbench', () => {
@@ -44,7 +45,7 @@ describe('Transform workbench', () => {
   beforeEach(() => {
     localStorage.clear();
     setupWorkspace();
-    global.fetch = jest.fn(async () => ({
+    global.fetch = mockFunction(async () => ({
       ok: false, status: 404, text: async () => '{"title":"Not found"}',
     } as Response));
   });
@@ -54,47 +55,47 @@ describe('Transform workbench', () => {
   it('uses workspace datasources, generates XSLT, runs preview and preserves mappings after refresh', async () => {
     const view = render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Mapping' });
-    expect(screen.queryByRole('button', { name: 'Entity Graph' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Map leaf fields, attributes, constants/)).not.toBeInTheDocument();
+    assertDom(screen.queryByRole('button', { name: 'Entity Graph' }), 'in-document', undefined, true);
+    assertDom(screen.queryByText(/Map leaf fields, attributes, constants/), 'in-document', undefined, true);
     fireEvent.focus(screen.getByRole('button', { name: 'Help: Mapping rules' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Map leaf fields');
+    assertDom(await screen.findByRole('tooltip'), 'text-content', 'Map leaf fields', false);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Help: Mapping rules' }), { key: 'Escape' });
     await selectSources();
     selectMapping('order', 'invoice', 'repeat', 'invoice-output');
     selectMapping('@id', '@code');
     selectMapping('name', 'customer');
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value).toContain('<xsl:apply-templates');
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value).toContain('mode="invoice-output"');
-    expect(screen.getByRole('button', { name: 'Export XSLT...' })).not.toBeDisabled();
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value, '<xsl:apply-templates');
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value, 'mode="invoice-output"');
+    assertDom(screen.getByRole('button', { name: 'Export XSLT...' }), 'disabled', undefined, true);
     fireEvent.click(screen.getByRole('tab', { name: 'Input / Transform / Result' }));
-    expect(screen.getByLabelText('Input XML')).toHaveValue(inputXml);
+    assertDom(screen.getByLabelText('Input XML'), 'value', inputXml, false);
 
-    const preview = jest.fn<Promise<Response>, Parameters<typeof fetch>>(async () => ({
+    const preview = mockFunction<(...args: Parameters<typeof fetch>) => Promise<Response>>(async () => ({
       ok: true, status: 200,
       text: async () => '{"xml":"<invoices><invoice code=\\"7\\"><customer>Alice</customer></invoice></invoices>"}',
     } as Response));
     global.fetch = preview;
     fireEvent.click(screen.getByRole('button', { name: 'Run Transform' }));
-    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Result XML').value).toContain('Alice'));
-    expect(preview.mock.calls[0][0]).toBe('/api/transform/preview');
-    expect(JSON.parse(preview.mock.calls[0][1]!.body as string).stylesheet).toContain('mode="invoice-output"');
+    await waitFor(() => assertContains(screen.getByLabelText<HTMLTextAreaElement>('Result XML').value, 'Alice'));
+    assertEqual(preview.mock.calls[0][0], '/api/transform/preview', false, false);
+    assertContains(JSON.parse(preview.mock.calls[0][1]!.body as string).stylesheet, 'mode="invoice-output"');
     fireEvent.change(screen.getByLabelText('Input XML'), { target: { value: '<orders/>' } });
-    expect(screen.getByLabelText('Result XML')).toHaveValue('');
+    assertDom(screen.getByLabelText('Result XML'), 'value', '', false);
     await waitFor(() => {
       const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
       const definition = parseTransform(workspace.workbenches[2].entries[TRANSFORM_STORAGE_KEY]);
-      expect(definition.mappings).toHaveLength(3);
-      expect(definition.mappings[0].templateMode).toBe('invoice-output');
-      expect(definition.input).toBe('<orders/>');
+      assertLength(definition.mappings, 3, false);
+      assertEqual(definition.mappings[0].templateMode, 'invoice-output', false, false);
+      assertEqual(definition.input, '<orders/>', false, false);
     });
     view.unmount();
     render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Input / Transform / Result' });
-    expect(screen.getByLabelText('Input XML')).toHaveValue('<orders/>');
+    assertDom(screen.getByLabelText('Input XML'), 'value', '<orders/>', false);
     fireEvent.click(screen.getByRole('tab', { name: 'Mapping' }));
-    expect(screen.getAllByRole('button', { name: /Remove mapping/ })).toHaveLength(3);
-    expect(screen.getByLabelText('Template mode for mapping 1')).toHaveValue('invoice-output');
+    assertLength(screen.getAllByRole('button', { name: /Remove mapping/ }), 3, false);
+    assertDom(screen.getByLabelText('Template mode for mapping 1'), 'value', 'invoice-output', false);
   });
 
   it('persists separate output mappings and opens selected results in new workbenches without overwriting targets', async () => {
@@ -104,29 +105,29 @@ describe('Transform workbench', () => {
     selectMapping('order', 'invoice', 'repeat', 'records');
     selectMapping('name', 'customer');
     fireEvent.click(screen.getByRole('button', { name: 'Add output document' }));
-    expect(screen.queryAllByRole('button', { name: /Remove mapping/ })).toHaveLength(0);
+    assertLength(screen.queryAllByRole('button', { name: /Remove mapping/ }), 0, false);
     fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'Second invoice' } });
     fireEvent.change(screen.getByLabelText('Target datasource'), { target: { value: 'invoices' } });
-    await waitFor(() => expect(screen.getByLabelText('Target datasource')).not.toBeDisabled());
+    await waitFor(() => assertDom(screen.getByLabelText('Target datasource'), 'disabled', undefined, true));
     selectMapping('order', 'invoice', 'repeat', 'records');
     selectMapping('@id', '@code');
     let outputId = '';
     await waitFor(() => {
       const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
       const definition = parseTransform(workspace.workbenches[2].entries[TRANSFORM_STORAGE_KEY]);
-      expect(definition.mappings).toHaveLength(2);
-      expect(definition.outputs?.[0].mappings).toHaveLength(2);
-      expect(definition.outputs?.[0].name).toBe('Second invoice');
+      assertLength(definition.mappings, 2, false);
+      assertLength(definition.outputs?.[0].mappings, 2, false);
+      assertEqual(definition.outputs?.[0].name, 'Second invoice', false, false);
       outputId = definition.outputs![0].id;
     });
     view.unmount();
     render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Mapping' });
-    expect(screen.getByLabelText('Output document')).toHaveValue('primary');
+    assertDom(screen.getByLabelText('Output document'), 'value', 'primary', false);
     fireEvent.change(screen.getByLabelText('Output document'), { target: { value: outputId } });
-    expect(screen.getByLabelText('Output name')).toHaveValue('Second invoice');
-    expect(screen.getAllByRole('button', { name: /Remove mapping/ })).toHaveLength(2);
-    global.fetch = jest.fn(async () => ({
+    assertDom(screen.getByLabelText('Output name'), 'value', 'Second invoice', false);
+    assertLength(screen.getAllByRole('button', { name: /Remove mapping/ }), 2, false);
+    global.fetch = mockFunction(async () => ({
       ok: true, status: 200,
       text: async () => JSON.stringify({ xml: `<b:outputs xmlns:b="${OUTPUT_BUNDLE_NAMESPACE}">
         <b:document id="primary"><invoices><invoice><customer>Alice</customer></invoice></invoices></b:document>
@@ -137,53 +138,53 @@ describe('Transform workbench', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run Transform' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!).workbenches).toHaveLength(3);
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Result XML').value).toContain('code="7"');
+    assertLength(parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!).workbenches, 3, false);
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Result XML').value, 'code="7"');
     fireEvent.click(screen.getByRole('button', { name: 'Open results in new workbenches' }));
     fireEvent.change(screen.getByLabelText('Workbench name for output 1'), { target: { value: 'People output' } });
     fireEvent.change(screen.getByLabelText('Workbench name for output 2'), { target: { value: 'Codes output' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create workbenches' }));
     await waitFor(() => {
       const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
-      expect(workspace.workbenches).toHaveLength(5);
-      expect(workspace.activeId).toBe('transform');
-      expect(workspace.workbenches[0].entries['schema-sculptor-instance-xml']).toBe(inputXml);
-      expect(workspace.workbenches[1].entries['schema-sculptor-instance-xml']).toBe(targetXml);
-      expect(workspace.workbenches[3].name).toBe('People output');
-      expect(workspace.workbenches[3].entries['schema-sculptor-instance-xml']).toContain('Alice');
-      expect(workspace.workbenches[4].name).toBe('Codes output');
-      expect(workspace.workbenches[4].entries['schema-sculptor-instance-xml']).toContain('code="7"');
+      assertLength(workspace.workbenches, 5, false);
+      assertEqual(workspace.activeId, 'transform', false, false);
+      assertEqual(workspace.workbenches[0].entries['schema-sculptor-instance-xml'], inputXml, false, false);
+      assertEqual(workspace.workbenches[1].entries['schema-sculptor-instance-xml'], targetXml, false, false);
+      assertEqual(workspace.workbenches[3].name, 'People output', false, false);
+      assertContains(workspace.workbenches[3].entries['schema-sculptor-instance-xml'], 'Alice');
+      assertEqual(workspace.workbenches[4].name, 'Codes output', false, false);
+      assertContains(workspace.workbenches[4].entries['schema-sculptor-instance-xml'], 'code="7"');
     });
     fireEvent.click(screen.getByRole('tab', { name: 'Mapping' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove output document' }));
-    expect(screen.getByLabelText('Output document')).toHaveValue('primary');
-    expect(screen.getAllByRole('button', { name: /Remove mapping/ })).toHaveLength(2);
+    assertDom(screen.getByLabelText('Output document'), 'value', 'primary', false);
+    assertLength(screen.getAllByRole('button', { name: /Remove mapping/ }), 2, false);
   });
 
   it('edits repeating-group modes inline, diagnoses invalid names and restores automatic modes when cleared', async () => {
     render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Mapping' });
     await selectSources();
-    expect(screen.queryByLabelText('Template mode')).not.toBeInTheDocument();
+    assertDom(screen.queryByLabelText('Template mode'), 'in-document', undefined, true);
     selectMapping('order', 'invoice', 'repeat');
     selectMapping('name', 'customer');
-    expect(screen.queryByLabelText('Template mode for mapping 2')).not.toBeInTheDocument();
+    assertDom(screen.queryByLabelText('Template mode for mapping 2'), 'in-document', undefined, true);
     fireEvent.change(screen.getByLabelText('Template mode for mapping 1'), { target: { value: 'invoice-list' } });
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value).toContain('mode="invoice-list"');
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value, 'mode="invoice-list"');
     fireEvent.click(screen.getByRole('tab', { name: 'Mapping' }));
     fireEvent.change(screen.getByLabelText('Template mode for mapping 1'), { target: { value: 'invalid mode' } });
-    expect(screen.getByRole('status')).toHaveTextContent('Invalid template mode');
+    assertDom(screen.getByRole('status'), 'text-content', 'Invalid template mode', false);
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByRole('button', { name: 'Export XSLT...' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Invalid template mode');
+    assertDom(screen.getByRole('button', { name: 'Export XSLT...' }), 'disabled', undefined, false);
+    assertDom(screen.getByRole('alert'), 'text-content', 'Invalid template mode', false);
     fireEvent.click(screen.getByRole('tab', { name: 'Input / Transform / Result' }));
-    expect(screen.getByRole('button', { name: 'Run Transform' })).toBeDisabled();
+    assertDom(screen.getByRole('button', { name: 'Run Transform' }), 'disabled', undefined, false);
     fireEvent.click(screen.getByRole('tab', { name: 'Mapping' }));
     fireEvent.change(screen.getByLabelText('Template mode for mapping 1'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value).toContain('mode="mapping-1"');
-    expect(screen.getByRole('button', { name: 'Export XSLT...' })).not.toBeDisabled();
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value, 'mode="mapping-1"');
+    assertDom(screen.getByRole('button', { name: 'Export XSLT...' }), 'disabled', undefined, true);
   });
 
   it('continues using saved snapshots after datasource workbenches are closed', async () => {
@@ -193,9 +194,9 @@ describe('Transform workbench', () => {
     selectMapping('order', 'invoice', 'repeat');
     selectMapping('name', 'customer');
     fireEvent.click(screen.getByRole('button', { name: 'Close Orders' }));
-    expect(await screen.findByText(/The file is closed/)).toBeInTheDocument();
+    assertDom(await screen.findByText(/The file is closed/), 'in-document', undefined, false);
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value).toContain('customer');
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value, 'customer');
   });
 
   it('creates collection workbenches from both datasources while retaining mappings and the original files', async () => {
@@ -208,27 +209,27 @@ describe('Transform workbench', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Collection root name'), { target: { value: 'orderBatches' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create collection' }));
-    expect(screen.getByRole('tab', { name: 'Mapping' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByLabelText('Source datasource')).not.toHaveValue('orders');
+    assertDom(screen.getByRole('tab', { name: 'Mapping' }), 'attribute', ['aria-selected', 'true'], false);
+    assertDom(screen.getByLabelText('Source datasource'), 'value', 'orders', true);
     fireEvent.click(screen.getAllByRole('button', { name: 'Create collection...' })[1]);
     fireEvent.change(screen.getByLabelText('Collection root name'), { target: { value: 'invoiceBatches' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create collection' }));
-    expect(screen.getByLabelText('Target datasource')).not.toHaveValue('invoices');
+    assertDom(screen.getByLabelText('Target datasource'), 'value', 'invoices', true);
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
     const xslt = screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value;
-    expect(xslt).toContain('name="invoiceBatches"');
-    expect(xslt).toContain("local-name()='orderBatches'");
-    expect(xslt).toContain('mode="invoice"');
+    assertContains(xslt, 'name="invoiceBatches"');
+    assertContains(xslt, "local-name()='orderBatches'");
+    assertContains(xslt, 'mode="invoice"');
     fireEvent.click(screen.getByRole('tab', { name: 'Input / Transform / Result' }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Input XML').value).toContain('<orderBatches>');
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Input XML').value, '<orderBatches>');
     await waitFor(() => {
       const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
-      expect(workspace.workbenches).toHaveLength(5);
-      expect(workspace.workbenches[0].entries['schema-sculptor-instance-xml']).toBe(inputXml);
-      expect(workspace.workbenches[1].entries['schema-sculptor-instance-xml']).toBe(targetXml);
+      assertLength(workspace.workbenches, 5, false);
+      assertEqual(workspace.workbenches[0].entries['schema-sculptor-instance-xml'], inputXml, false, false);
+      assertEqual(workspace.workbenches[1].entries['schema-sculptor-instance-xml'], targetXml, false, false);
       const definition = parseTransform(workspace.workbenches[2].entries[TRANSFORM_STORAGE_KEY]);
-      expect(JSON.parse(definition.mappings[0].source)[0].name).toBe('orderBatches');
-      expect(JSON.parse(definition.mappings[0].target)[0].name).toBe('invoiceBatches');
+      assertEqual(JSON.parse(definition.mappings[0].source)[0].name, 'orderBatches', false, false);
+      assertEqual(JSON.parse(definition.mappings[0].target)[0].name, 'invoiceBatches', false, false);
     });
   });
 
@@ -239,10 +240,10 @@ describe('Transform workbench', () => {
     fireEvent.pointerDown(screen.getByRole('menuitem', { name: /^Schema$/ }), { button: 0 });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Create collection...' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create collection' }));
-    expect(screen.getByRole('tab', { name: /XML orderss/ })).toHaveAttribute('aria-selected', 'true');
+    assertDom(screen.getByRole('tab', { name: /XML orderss/ }), 'attribute', ['aria-selected', 'true'], false);
     await waitFor(() => {
       const workspace = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
-      expect(workspace.workbenches[3].entries['schema-sculptor-instance-xml']).toContain('<orderss>');
+      assertContains(workspace.workbenches[3].entries['schema-sculptor-instance-xml'], '<orderss>');
     });
   });
 
@@ -255,7 +256,7 @@ describe('Transform workbench', () => {
     localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
     const view = render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Mapping' });
-    expect(screen.getByRole('button', { name: 'Create source + target collections...' })).toBeDisabled();
+    assertDom(screen.getByRole('button', { name: 'Create source + target collections...' }), 'disabled', undefined, false);
     await selectSources();
     for (const name of ['firstName', 'lastName']) {
       fireEvent.change(screen.getByLabelText('Source field'), { target: {
@@ -267,34 +268,34 @@ describe('Transform workbench', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add mapping' }));
     }
     fireEvent.click(screen.getByRole('button', { name: 'Create source + target collections...' }));
-    expect(screen.getByLabelText('Source collection root name')).toHaveValue('persons');
-    expect(screen.getByLabelText('Target collection root name')).toHaveValue('employees');
+    assertDom(screen.getByLabelText('Source collection root name'), 'value', 'persons', false);
+    assertDom(screen.getByLabelText('Target collection root name'), 'value', 'employees', false);
     fireEvent.click(screen.getByRole('button', { name: 'Create collections' }));
-    expect(screen.getByRole('tab', { name: 'Mapping' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('button', { name: /Remove mapping/ })).toHaveLength(3);
+    assertDom(screen.getByRole('tab', { name: 'Mapping' }), 'attribute', ['aria-selected', 'true'], false);
+    assertLength(screen.getAllByRole('button', { name: /Remove mapping/ }), 3, false);
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
     const xslt = screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value;
-    expect(xslt).toContain('name="employees"');
-    expect(xslt).toContain("local-name()='persons'");
-    expect(xslt).toContain('<xsl:apply-templates');
-    expect(xslt).toContain(`select="*[local-name()='firstName'`);
-    expect(xslt).toContain(`select="*[local-name()='lastName'`);
+    assertContains(xslt, 'name="employees"');
+    assertContains(xslt, "local-name()='persons'");
+    assertContains(xslt, '<xsl:apply-templates');
+    assertContains(xslt, `select="*[local-name()='firstName'`);
+    assertContains(xslt, `select="*[local-name()='lastName'`);
     await waitFor(() => {
       const saved = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
-      expect(saved.workbenches).toHaveLength(5);
-      expect(saved.activeId).toBe('transform');
-      expect(saved.workbenches[0].entries['schema-sculptor-instance-xml']).toBe(sourceXml);
-      expect(saved.workbenches[1].entries['schema-sculptor-instance-xml']).toBe(targetXml);
+      assertLength(saved.workbenches, 5, false);
+      assertEqual(saved.activeId, 'transform', false, false);
+      assertEqual(saved.workbenches[0].entries['schema-sculptor-instance-xml'], sourceXml, false, false);
+      assertEqual(saved.workbenches[1].entries['schema-sculptor-instance-xml'], targetXml, false, false);
       const definition = parseTransform(saved.workbenches[2].entries[TRANSFORM_STORAGE_KEY]);
-      expect(definition.mappings[0].mode).toBe('repeat');
-      expect(definition.source?.rootElement).toBe('persons');
-      expect(definition.target?.rootElement).toBe('employees');
-      expect(definition.input).toContain('<persons>');
+      assertEqual(definition.mappings[0].mode, 'repeat', false, false);
+      assertEqual(definition.source?.rootElement, 'persons', false, false);
+      assertEqual(definition.target?.rootElement, 'employees', false, false);
+      assertContains(definition.input, '<persons>');
     });
     view.unmount();
     render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'XSLT' });
-    expect(screen.getByLabelText('Generated stylesheet')).toHaveValue(xslt);
+    assertDom(screen.getByLabelText('Generated stylesheet'), 'value', xslt, false);
   });
 
   it('selects saved XML from workbenches currently displaying JSON', async () => {
@@ -306,12 +307,12 @@ describe('Transform workbench', () => {
     render(<WorkspaceRoute />);
     await screen.findByRole('tab', { name: 'Mapping' });
     await selectSources();
-    expect(screen.getByLabelText('Source datasource')).toHaveValue('orders');
-    expect(screen.getByLabelText('Target datasource')).toHaveValue('invoices');
+    assertDom(screen.getByLabelText('Source datasource'), 'value', 'orders', false);
+    assertDom(screen.getByLabelText('Target datasource'), 'value', 'invoices', false);
     selectMapping('order', 'invoice', 'repeat');
     selectMapping('name', 'customer');
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value).toContain('customer');
+    assertContains(screen.getByLabelText<HTMLTextAreaElement>('Generated stylesheet').value, 'customer');
   });
 
   it('keeps custom preview input and existing named group mappings during paired conversion', async () => {
@@ -326,14 +327,14 @@ describe('Transform workbench', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create source + target collections...' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create collections' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Input / Transform / Result' }));
-    expect(screen.getByLabelText('Input XML')).toHaveValue('<custom/>');
+    assertDom(screen.getByLabelText('Input XML'), 'value', '<custom/>', false);
     await waitFor(() => {
       const saved = parseWorkspace(localStorage.getItem(WORKSPACE_STORAGE_KEY)!);
       const definition = parseTransform(saved.workbenches[2].entries[TRANSFORM_STORAGE_KEY]);
-      expect(definition.mappings).toHaveLength(3);
-      expect(definition.mappings[1].templateMode).toBe('invoice-output');
-      expect(definition.mappings[1].mode).toBe('repeat');
-      expect(definition.input).toBe('<custom/>');
+      assertLength(definition.mappings, 3, false);
+      assertEqual(definition.mappings[1].templateMode, 'invoice-output', false, false);
+      assertEqual(definition.mappings[1].mode, 'repeat', false, false);
+      assertEqual(definition.input, '<custom/>', false, false);
     });
   });
 
@@ -344,13 +345,13 @@ describe('Transform workbench', () => {
     selectMapping('order', 'invoice', 'repeat');
     selectMapping('name', 'customer');
     fireEvent.click(screen.getByRole('tab', { name: 'Input / Transform / Result' }));
-    global.fetch = jest.fn(async () => ({
+    global.fetch = mockFunction(async () => ({
       ok: false, status: 408, text: async () => '{"detail":"Transform preview exceeded its five-second execution limit."}',
     } as Response));
     fireEvent.click(screen.getByRole('button', { name: 'Run Transform' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('five-second');
-    expect(screen.getByLabelText('Result XML')).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Run Transform' })).not.toBeDisabled();
+    assertDom(await screen.findByRole('alert'), 'text-content', 'five-second', false);
+    assertDom(screen.getByLabelText('Result XML'), 'value', '', false);
+    assertDom(screen.getByRole('button', { name: 'Run Transform' }), 'disabled', undefined, true);
   });
 
   it('creates a separate Transform from File > New without showing schema tabs', async () => {
@@ -360,10 +361,10 @@ describe('Transform workbench', () => {
     fireEvent.keyDown(await screen.findByRole('menuitem', { name: 'New' }), { key: 'ArrowRight' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Transform Workbench' }));
     const workbenchTabs = screen.getByRole('tablist', { name: 'Workbenches' });
-    expect(within(workbenchTabs).getAllByRole('tab')).toHaveLength(4);
-    expect(screen.getByRole('tab', { name: /TRANSFORM Transform 1/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('button', { name: 'Schema Form' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Mapping' })).toHaveAttribute('aria-selected', 'true');
+    assertLength(within(workbenchTabs).getAllByRole('tab'), 4, false);
+    assertDom(screen.getByRole('tab', { name: /TRANSFORM Transform 1/ }), 'attribute', ['aria-selected', 'true'], false);
+    assertDom(screen.queryByRole('button', { name: 'Schema Form' }), 'in-document', undefined, true);
+    assertDom(screen.getByRole('tab', { name: 'Mapping' }), 'attribute', ['aria-selected', 'true'], false);
   });
 
   it('flags source changes and retains mappings for explicit repair when a snapshot is refreshed', async () => {
@@ -377,12 +378,12 @@ describe('Transform workbench', () => {
       target: { value: '<orders><order id="7"><renamed>Alice</renamed></order></orders>' },
     });
     fireEvent.click(screen.getByRole('tab', { name: /TRANSFORM Order mapping/ }));
-    expect(await screen.findByText(/This workspace file has changed/)).toBeInTheDocument();
+    assertDom(await screen.findByText(/This workspace file has changed/), 'in-document', undefined, false);
     fireEvent.click(screen.getAllByRole('button', { name: 'Refresh snapshot' })[0]);
-    expect(await screen.findByText('Missing field - repair this mapping')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Remove mapping/ })).toHaveLength(2);
+    assertDom(await screen.findByText('Missing field - repair this mapping'), 'in-document', undefined, false);
+    assertLength(screen.getAllByRole('button', { name: /Remove mapping/ }), 2, false);
     fireEvent.click(screen.getByRole('tab', { name: 'XSLT' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('source field no longer exists');
-    expect(screen.getByRole('button', { name: 'Export XSLT...' })).toBeDisabled();
+    assertDom(screen.getByRole('alert'), 'text-content', 'source field no longer exists', false);
+    assertDom(screen.getByRole('button', { name: 'Export XSLT...' }), 'disabled', undefined, false);
   });
 });

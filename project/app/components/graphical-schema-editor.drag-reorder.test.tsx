@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertCalled, assertComparison, assertDom, assertEqual, mockFunction } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 
 // Simulates a full drag: mousedown on the node, mousemove to the target Y, mouseup to drop —
@@ -18,7 +19,7 @@ function dragNodeTo(nodeEl: HTMLElement, deltaY: number) {
 describe('GraphicalSchemaEditor - drag-to-reorder sibling nodes', () => {
   it('reorders JSON object properties when a node is dragged below its sibling', async () => {
     let latestSchema: any = null;
-    const onChange = jest.fn((next) => { latestSchema = next; });
+    const onChange = mockFunction((next) => { latestSchema = next; });
     const testSchema = {
       type: 'object',
       properties: {
@@ -30,22 +31,22 @@ describe('GraphicalSchemaEditor - drag-to-reorder sibling nodes', () => {
     render(<GraphicalSchemaEditor schema={testSchema} onChange={onChange} />);
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.alpha"]')).not.toBeNull();
-      expect(document.querySelector('.react-flow__node[data-id="1.beta"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.alpha"]'), null, false, true);
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.beta"]'), null, false, true);
     });
 
     const alphaNode = document.querySelector('.react-flow__node[data-id="1.alpha"]') as HTMLElement;
     // Drag alpha far below beta's position.
     dragNodeTo(alphaNode, 400);
 
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    await waitFor(() => assertCalled(onChange, false));
     const keys = Object.keys(latestSchema.properties);
-    expect(keys.indexOf('beta')).toBeLessThan(keys.indexOf('alpha'));
+    assertComparison(keys.indexOf('beta'), keys.indexOf('alpha'), '<', false);
   });
 
   it('reorders XML top-level complexTypes when one is dragged below the other', async () => {
     let latestSchema: any = null;
-    const onChange = jest.fn((next) => { latestSchema = next; });
+    const onChange = mockFunction((next) => { latestSchema = next; });
     const initialSchema = {
       'xs:schema': {
         'xs:complexType': [
@@ -58,15 +59,15 @@ describe('GraphicalSchemaEditor - drag-to-reorder sibling nodes', () => {
     render(<GraphicalSchemaEditor schema={initialSchema} schemaLanguage="xml" onChange={onChange} />);
 
     await waitFor(() => {
-      expect(screen.getByText('FirstType')).toBeInTheDocument();
-      expect(screen.getByText('SecondType')).toBeInTheDocument();
+      assertDom(screen.getByText('FirstType'), 'in-document', undefined, false);
+      assertDom(screen.getByText('SecondType'), 'in-document', undefined, false);
     });
 
     const firstTypeNode = screen.getByText('FirstType').closest('.react-flow__node') as HTMLElement;
     dragNodeTo(firstTypeNode, 400);
 
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    await waitFor(() => assertCalled(onChange, false));
     const names = latestSchema['xs:schema']['xs:complexType'].map((ct: any) => ct['@attributes'].name);
-    expect(names.indexOf('SecondType')).toBeLessThan(names.indexOf('FirstType'));
+    assertComparison(names.indexOf('SecondType'), names.indexOf('FirstType'), '<', false);
   });
 });

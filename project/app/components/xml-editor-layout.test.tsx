@@ -1,6 +1,7 @@
+import { describe, test } from 'node:test';
+import { assertCalledWith, assertDom, assertEqual, each, mockFunction } from '~/test/node-test-helpers';
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import "@testing-library/jest-dom";
 import { XmlNodeRhsEditor as GraphEditor } from "./xml-rhs-editors";
 import { XmlNodeRhsEditor as FormEditor } from "./xml-instance-rhs-editors";
 import type { XmlNodeRhsEditorProps } from "./types";
@@ -9,11 +10,11 @@ import { XmlInstanceForm } from "./xml-instance-form";
 import { TooltipProvider } from "./ui/tooltip/tooltip";
 import { parseMarkup, serializeMarkup } from "../utils/markup";
 
-describe.each([
+each(describe, [
   ["graph", GraphEditor],
   ["form", FormEditor],
 ] as const)("%s compact editor fields", (_surface, Editor) => {
-  test.each([
+  each(test, [
     ["element", false],
     ["element", true],
     ["attribute", false],
@@ -32,76 +33,69 @@ describe.each([
         ...(readOnly ? { xmlReadOnlySource: "shared.xsd" } : {}),
       },
     };
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(<Editor node={node} onChange={onChange} />);
     const prefix = kind === "element" ? "Element" : "Attribute";
     const name = screen.getByLabelText(`${prefix} Name`);
     const type = screen.getByLabelText(`${prefix} Type`);
-    expect(name.closest("label")!.parentElement).toBe(
-      type.closest("label")!.parentElement
-    );
-    expect(name.closest("[data-field-group]")).toHaveAttribute(
-      "data-field-group",
-      "identity"
-    );
+    assertEqual(name.closest("label")!.parentElement, type.closest("label")!.parentElement, false, false);
+    assertDom(name.closest("[data-field-group]"), 'attribute', ["data-field-group", "identity"], false);
     if (kind === "attribute") {
       const use = screen.getByLabelText("Attribute Use");
       const widget = screen.getByLabelText("Attribute Widget");
-      expect(use.closest("label")!.parentElement).toBe(
-        widget.closest("label")!.parentElement
-      );
+      assertEqual(use.closest("label")!.parentElement, widget.closest("label")!.parentElement, false, false);
       if (!readOnly) {
         fireEvent.change(use, { target: { value: "required" } });
-        expect(onChange).toHaveBeenLastCalledWith({
+        assertCalledWith(onChange, [{
           id: "field",
           xmlAttributeUse: "required",
-        });
+        }], false, -1);
         fireEvent.change(widget, { target: { value: "color" } });
-        expect(onChange).toHaveBeenLastCalledWith({
+        assertCalledWith(onChange, [{
           id: "field",
           xmlWidget: "color",
-        });
+        }], false, -1);
       }
     }
     if (readOnly) {
-      expect(name).toBeDisabled();
-      expect(type).toBeDisabled();
+      assertDom(name, 'disabled', undefined, false);
+      assertDom(type, 'disabled', undefined, false);
     } else {
       if (kind === "element") {
         const convert = screen.getByRole("button", { name: "Convert to ComplexType" });
         const actions = convert.closest('[data-field-group="actions"]');
-        expect(actions).not.toBeNull();
-        expect(screen.getByLabelText("Global Reference").closest('[data-field-group="actions"]')).toBe(actions);
-        expect(screen.getByLabelText("Mixed Content").closest('[data-field-group="actions"]')).toBe(actions);
-        expect(convert).toHaveStyle({ whiteSpace: "nowrap" });
-        expect(convert.parentElement).toHaveStyle({ display: "flex", alignItems: "center" });
-        expect(convert.parentElement).not.toHaveStyle({ flexDirection: "column" });
+        assertEqual(actions, null, false, true);
+        assertEqual(screen.getByLabelText("Global Reference").closest('[data-field-group="actions"]'), actions, false, false);
+        assertEqual(screen.getByLabelText("Mixed Content").closest('[data-field-group="actions"]'), actions, false, false);
+        assertDom(convert, 'style', { whiteSpace: "nowrap" }, false);
+        assertDom(convert.parentElement, 'style', { display: "flex", alignItems: "center" }, false);
+        assertDom(convert.parentElement, 'style', { flexDirection: "column" }, true);
         fireEvent.click(convert);
-        expect(onChange).toHaveBeenLastCalledWith({ id: "field", xmlConvertToComplexType: true });
+        assertCalledWith(onChange, [{ id: "field", xmlConvertToComplexType: true }], false, -1);
       }
       fireEvent.change(name, { target: { value: "renamed" } });
       fireEvent.blur(name);
-      expect(onChange).toHaveBeenLastCalledWith({
+      assertCalledWith(onChange, [{
         id: "field",
         xmlName: "renamed",
-      });
+      }], false, -1);
       fireEvent.change(type, { target: { value: "xs:boolean" } });
-      expect(onChange).toHaveBeenLastCalledWith({
+      assertCalledWith(onChange, [{
         id: "field",
         [kind === "element" ? "xmlElementType" : "xmlAttributeType"]:
           "xs:boolean",
-      });
+      }], false, -1);
     }
   });
 });
 describe("generic field layout", () => {
   test("explicit groups override type sizing without reordering fields", () => {
-    expect(getFieldLayout("xs:int")).toEqual({ kind: "short" });
-    expect(getFieldLayout("xs:string")).toEqual({ kind: "full" });
-    expect(getFieldLayout("xs:string", "identity")).toEqual({
+    assertEqual(getFieldLayout("xs:int"), { kind: "short" }, true, false);
+    assertEqual(getFieldLayout("xs:string"), { kind: "full" }, true, false);
+    assertEqual(getFieldLayout("xs:string", "identity"), {
       kind: "group",
       group: "identity",
-    });
+    }, true, false);
     const { container } = render(
       <AutoFormFields>
         <div data-layout-group="identity">Name</div>
@@ -112,13 +106,9 @@ describe("generic field layout", () => {
         <div data-field-type="xs:int">Last</div>
       </AutoFormFields>
     );
-    expect(
-      container.querySelector('[data-field-group="identity"]')
-    ).toHaveTextContent("NameType");
-    expect(
-      container.querySelector('[data-field-group="short"]')
-    ).toHaveTextContent("CountEnabled");
-    expect(container.textContent).toBe("NameTypeCountEnabledDescriptionLast");
+    assertDom(container.querySelector('[data-field-group="identity"]'), 'text-content', "NameType", false);
+    assertDom(container.querySelector('[data-field-group="short"]'), 'text-content', "CountEnabled", false);
+    assertEqual(container.textContent, "NameTypeCountEnabledDescriptionLast", false, false);
   });
 
   test("instance integer fields pair automatically and declarative groups preserve edits", () => {
@@ -159,36 +149,28 @@ describe("generic field layout", () => {
     render(<Editor />);
     const start = screen.getByTestId("xml-attr-record-start");
     const end = screen.getByTestId("xml-attr-record-end");
-    expect(start.closest('[data-field-group="short"]')).not.toBeNull();
-    expect(start.closest('[data-field-group="short"]')).toBe(
-      end.closest('[data-field-group="short"]')
-    );
+    assertEqual(start.closest('[data-field-group="short"]'), null, false, true);
+    assertEqual(start.closest('[data-field-group="short"]'), end.closest('[data-field-group="short"]'), false, false);
     const count = screen.getByTestId("xml-element-count-input");
     const limit = screen.getByTestId("xml-element-limit-input");
-    expect(count.closest('[data-field-group="short"]')).not.toBeNull();
-    expect(count.closest('[data-field-group="short"]')).toBe(
-      limit.closest('[data-field-group="short"]')
-    );
+    assertEqual(count.closest('[data-field-group="short"]'), null, false, true);
+    assertEqual(count.closest('[data-field-group="short"]'), limit.closest('[data-field-group="short"]'), false, false);
     const name = screen.getByTestId("xml-element-name-input");
-    expect(name.closest('[data-field-group="identity"]')).not.toBeNull();
-    expect(name.closest('[data-field-group="identity"]')).toBe(
-      screen
+    assertEqual(name.closest('[data-field-group="identity"]'), null, false, true);
+    assertEqual(name.closest('[data-field-group="identity"]'), screen
         .getByTestId("xml-element-code-input")
-        .closest('[data-field-group="identity"]')
-    );
-    expect(
-      screen
+        .closest('[data-field-group="identity"]'), false, false);
+    assertEqual(screen
         .getByTestId("xml-element-notes-input")
-        .closest("[data-field-group]")
-    ).toBeNull();
+        .closest("[data-field-group]"), null, false, false);
     fireEvent.change(count, { target: { value: "4" } });
     fireEvent.change(name, { target: { value: "Updated" } });
     fireEvent.change(start, { target: { value: "3" } });
     const serialized = serializeMarkup(latest, "xml");
     const doc = new DOMParser().parseFromString(serialized, "application/xml");
-    expect(doc.querySelector("parsererror")).toBeNull();
-    expect(doc.querySelector("count")?.textContent?.trim()).toBe("4");
-    expect(doc.querySelector("name")?.textContent?.trim()).toBe("Updated");
-    expect(doc.documentElement.getAttribute("start")).toBe("3");
+    assertEqual(doc.querySelector("parsererror"), null, false, false);
+    assertEqual(doc.querySelector("count")?.textContent?.trim(), "4", false, false);
+    assertEqual(doc.querySelector("name")?.textContent?.trim(), "Updated", false, false);
+    assertEqual(doc.documentElement.getAttribute("start"), "3", false, false);
   });
 });

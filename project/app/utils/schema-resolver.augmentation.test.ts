@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { augmentSchemaForKnownIssues } from './schema-resolver';
 
 describe('augmentSchemaForKnownIssues', () => {
@@ -22,18 +24,18 @@ describe('augmentSchemaForKnownIssues', () => {
     const augmented = augmentSchemaForKnownIssues(schema) as any;
 
     // Verify concurrency now has oneOf with string as first variant
-    expect(augmented.properties.concurrency.oneOf).toBeTruthy();
-    expect(Array.isArray(augmented.properties.concurrency.oneOf)).toBe(true);
-    expect(augmented.properties.concurrency.oneOf.length).toBe(2);
+    assertBoolean(augmented.properties.concurrency.oneOf, true, false);
+    assertEqual(Array.isArray(augmented.properties.concurrency.oneOf), true, false, false);
+    assertEqual(augmented.properties.concurrency.oneOf.length, 2, false, false);
 
     // First variant should be string
-    expect(augmented.properties.concurrency.oneOf[0]).toEqual({
+    assertEqual(augmented.properties.concurrency.oneOf[0], {
       type: 'string',
       title: 'String'
-    });
+    }, true, false);
 
     // Second variant should be the original object definition
-    expect(augmented.properties.concurrency.oneOf[1]).toEqual({
+    assertEqual(augmented.properties.concurrency.oneOf[1], {
       type: 'object',
       properties: {
         group: { type: 'string' },
@@ -41,10 +43,10 @@ describe('augmentSchemaForKnownIssues', () => {
       },
       required: ['group'],
       additionalProperties: false
-    });
+    }, true, false);
 
     // Other properties should be unchanged
-    expect(augmented.properties.name).toEqual({ type: 'string' });
+    assertEqual(augmented.properties.name, { type: 'string' }, true, false);
   });
 
   test('does not augment when oneOf already exists', () => {
@@ -63,10 +65,10 @@ describe('augmentSchemaForKnownIssues', () => {
     const augmented = augmentSchemaForKnownIssues(schema) as any;
 
     // Should remain unchanged
-    expect(augmented.properties.concurrency.oneOf).toEqual([
+    assertEqual(augmented.properties.concurrency.oneOf, [
       { type: 'string' },
       { type: 'object' }
-    ]);
+    ], true, false);
   });
 
   test('does not augment when concurrency is not an object', () => {
@@ -80,24 +82,24 @@ describe('augmentSchemaForKnownIssues', () => {
     const augmented = augmentSchemaForKnownIssues(schema) as any;
 
     // Should remain unchanged
-    expect(augmented.properties.concurrency).toEqual({ type: 'string' });
+    assertEqual(augmented.properties.concurrency, { type: 'string' }, true, false);
   });
 
   test('returns null/undefined unchanged', () => {
-    expect(augmentSchemaForKnownIssues(null)).toBeNull();
-    expect(augmentSchemaForKnownIssues(undefined)).toBeUndefined();
+    assertEqual(augmentSchemaForKnownIssues(null), null, false, false);
+    assertEqual(augmentSchemaForKnownIssues(undefined), undefined, false, false);
   });
 
   test('returns non-object values unchanged', () => {
-    expect(augmentSchemaForKnownIssues('string' as any)).toBe('string');
-    expect(augmentSchemaForKnownIssues(123 as any)).toBe(123);
-    expect(augmentSchemaForKnownIssues(true as any)).toBe(true);
+    assertEqual(augmentSchemaForKnownIssues('string' as any), 'string', false, false);
+    assertEqual(augmentSchemaForKnownIssues(123 as any), 123, false, false);
+    assertEqual(augmentSchemaForKnownIssues(true as any), true, false, false);
   });
 
   test('handles schema without properties gracefully', () => {
     const schema = { type: 'string' };
     const augmented = augmentSchemaForKnownIssues(schema) as any;
-    expect(augmented).toEqual({ type: 'string' });
+    assertEqual(augmented, { type: 'string' }, true, false);
   });
 
   test('handles schema.properties not being object gracefully', () => {
@@ -107,7 +109,7 @@ describe('augmentSchemaForKnownIssues', () => {
     };
 
     const augmented = augmentSchemaForKnownIssues(schema) as any;
-    expect(augmented.properties).toBeNull();
+    assertEqual(augmented.properties, null, false, false);
   });
 
   test('does not mutate the original schema', () => {
@@ -124,7 +126,7 @@ describe('augmentSchemaForKnownIssues', () => {
     augmentSchemaForKnownIssues(schema);
 
     // Original should be unchanged (shallow equality won't work due to copy, but structure should be same)
-    expect(schema.properties.concurrency.type).toBe('object');
-    expect((schema.properties.concurrency as any)['oneOf']).toBeUndefined();
+    assertEqual(schema.properties.concurrency.type, 'object', false, false);
+    assertEqual((schema.properties.concurrency as any)['oneOf'], undefined, false, false);
   });
 });

@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertBoolean, assertComparison, assertContains } from '~/test/node-test-helpers';
 import { initialSchemaState, getResolvedSource, type Schema } from "./schemaReducer";
 
 describe("Full workflow: Load, Hydrate, Download, Reload with ref button", () => {
@@ -31,14 +33,14 @@ describe("Full workflow: Load, Hydrate, Download, Reload with ref button", () =>
     };
 
     const exported = getResolvedSource(state);
-    expect(exported).toBeDefined();
-    expect((exported as any).$defs).toBeDefined();
-    expect((exported as any).$defs?.job).toBeDefined();
-    expect((exported as any).$defs?.step).toBeDefined();
+    assertBoolean(exported !== undefined, true, false);
+    assertBoolean((exported as any).$defs !== undefined, true, false);
+    assertBoolean((exported as any).$defs?.job !== undefined, true, false);
+    assertBoolean((exported as any).$defs?.step !== undefined, true, false);
 
     const defNames = Object.keys((exported as any).$defs || {});
-    expect(defNames.length).toBeGreaterThan(0);
-    expect(defNames).toContain("job");
+    assertComparison(defNames.length, 0, '>', false);
+    assertContains(defNames, "job");
   });
 
   it("should maintain defs through 3 download cycles", () => {
@@ -51,15 +53,15 @@ describe("Full workflow: Load, Hydrate, Download, Reload with ref button", () =>
 
       const exported = getResolvedSource(state);
 
-      expect(exported).toBeDefined();
-      expect((exported as any).$defs).toBeDefined();
-      expect(Object.keys((exported as any).$defs || {}).length).toBeGreaterThan(0);
+      assertBoolean(exported !== undefined, true, false);
+      assertBoolean((exported as any).$defs !== undefined, true, false);
+      assertComparison(Object.keys((exported as any).$defs || {}).length, 0, '>', false);
 
       current = exported!;
     }
 
-    expect((current as any).$defs?.job).toBeDefined();
-    expect((current as any).$defs?.step).toBeDefined();
+    assertBoolean((current as any).$defs?.job !== undefined, true, false);
+    assertBoolean((current as any).$defs?.step !== undefined, true, false);
   });
 
   it("should preserve nested ref structures", () => {
@@ -90,9 +92,9 @@ describe("Full workflow: Load, Hydrate, Download, Reload with ref button", () =>
 
     const exported = getResolvedSource(state);
 
-    expect(exported).toBeDefined();
-    expect((exported as any).$defs).toBeDefined();
-    expect((exported as any).$defs?.config).toBeDefined();
-    expect((exported as any).$defs?.item).toBeDefined();
+    assertBoolean(exported !== undefined, true, false);
+    assertBoolean((exported as any).$defs !== undefined, true, false);
+    assertBoolean((exported as any).$defs?.config !== undefined, true, false);
+    assertBoolean((exported as any).$defs?.item !== undefined, true, false);
   });
 });

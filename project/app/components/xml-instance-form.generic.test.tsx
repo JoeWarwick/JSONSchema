@@ -1,8 +1,9 @@
+import { beforeEach, describe, test } from 'node:test';
+import { assertDom, assertEqual, assertLength, each, mockFunction } from '~/test/node-test-helpers';
 import React from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import "@testing-library/jest-dom";
 import { XmlInstanceForm } from "./xml-instance-form";
 import { TooltipProvider } from "./ui/tooltip/tooltip";
 import { parseMarkup, serializeMarkup } from "../utils/markup";
@@ -22,7 +23,7 @@ function renderForm(ui: React.ReactElement) {
 describe("generic XML form boundary", () => {
   beforeEach(() => window.localStorage.clear());
 
-  test.each([false, true])(
+  each(test, [false, true])(
     "switching choice labels preserves instance namespace prefixes (repeatable: %s)",
     (repeatable) => {
       const schema = parseMarkup(
@@ -63,15 +64,13 @@ describe("generic XML form boundary", () => {
         serializeMarkup(latest, "xml"),
         "application/xml"
       );
-      expect(doc.querySelector("parsererror")).toBeNull();
-      expect(doc.getElementsByTagNameNS("urn:records", "second")).toHaveLength(
-        1
-      );
-      expect(doc.getElementsByTagNameNS("*", "first")).toHaveLength(0);
+      assertEqual(doc.querySelector("parsererror"), null, false, false);
+      assertLength(doc.getElementsByTagNameNS("urn:records", "second"), 1, false);
+      assertLength(doc.getElementsByTagNameNS("*", "first"), 0, false);
     }
   );
 
-  test.each([false, true])(
+  each(test, [false, true])(
     "label choice switches complex content models (repeatable: %s)",
     (repeatable) => {
       const schema = parseMarkup(
@@ -121,7 +120,7 @@ describe("generic XML form boundary", () => {
                 (option) => option.value === "company"
               )
           )!;
-      expect(choice()).toHaveValue("person");
+      assertDom(choice(), 'value', "person", false);
       const expandChoice = () => {
         const button = within(choice().parentElement!).queryByRole("button", {
           name: "Expand",
@@ -129,15 +128,11 @@ describe("generic XML form boundary", () => {
         if (button) fireEvent.click(button);
       };
       expandChoice();
-      expect(screen.getByTestId("xml-element-firstName-input")).toHaveValue(
-        "Alice"
-      );
+      assertDom(screen.getByTestId("xml-element-firstName-input"), 'value', "Alice", false);
       fireEvent.change(choice(), { target: { value: "company" } });
-      expect(choice()).toHaveValue("company");
+      assertDom(choice(), 'value', "company", false);
       expandChoice();
-      expect(
-        screen.queryByTestId("xml-element-firstName-input")
-      ).not.toBeInTheDocument();
+      assertDom(screen.queryByTestId("xml-element-firstName-input"), 'in-document', undefined, true);
       const legalName = screen.getByTestId("xml-element-legalName-input");
       const registration = screen.getByTestId("xml-attr-company-registration");
       fireEvent.change(legalName, { target: { value: "Acme" } });
@@ -146,35 +141,25 @@ describe("generic XML form boundary", () => {
         serializeMarkup(latest, "xml"),
         "application/xml"
       );
-      expect(doc.querySelector("parsererror")).toBeNull();
-      expect(doc.querySelector("person")).toBeNull();
-      expect(doc.querySelector("company")?.getAttribute("registration")).toBe(
-        "R123"
-      );
-      expect(doc.querySelector("legalName")?.textContent?.trim()).toBe("Acme");
-      expect(doc.querySelector("firstName")).toBeNull();
-      expect(doc.querySelector("company")?.hasAttribute("age")).toBe(false);
+      assertEqual(doc.querySelector("parsererror"), null, false, false);
+      assertEqual(doc.querySelector("person"), null, false, false);
+      assertEqual(doc.querySelector("company")?.getAttribute("registration"), "R123", false, false);
+      assertEqual(doc.querySelector("legalName")?.textContent?.trim(), "Acme", false, false);
+      assertEqual(doc.querySelector("firstName"), null, false, false);
+      assertEqual(doc.querySelector("company")?.hasAttribute("age"), false, false, false);
       fireEvent.change(choice(), { target: { value: "person" } });
       expandChoice();
-      expect(screen.getByTestId("xml-element-firstName-input")).toHaveValue(
-        "Alice"
-      );
-      expect(screen.getByTestId("xml-attr-person-age")).toHaveValue(31);
-      expect(
-        screen.queryByTestId("xml-element-legalName-input")
-      ).not.toBeInTheDocument();
+      assertDom(screen.getByTestId("xml-element-firstName-input"), 'value', "Alice", false);
+      assertDom(screen.getByTestId("xml-attr-person-age"), 'value', 31, false);
+      assertDom(screen.queryByTestId("xml-element-legalName-input"), 'in-document', undefined, true);
       fireEvent.change(choice(), { target: { value: "company" } });
       expandChoice();
-      expect(screen.getByTestId("xml-element-legalName-input")).toHaveValue(
-        "Acme"
-      );
-      expect(screen.getByTestId("xml-attr-company-registration")).toHaveValue(
-        "R123"
-      );
+      assertDom(screen.getByTestId("xml-element-legalName-input"), 'value', "Acme", false);
+      assertDom(screen.getByTestId("xml-attr-company-registration"), 'value', "R123", false);
     }
   );
 
-  test.each(["xml-instance-form-expanded", "custom-layout-key"])(
+  each(test, ["xml-instance-form-expanded", "custom-layout-key"])(
     "XSD authoring does not depend on storage key %s",
     (expansionStateKey) => {
       const value = parseMarkup(
@@ -186,17 +171,17 @@ describe("generic XML form boundary", () => {
           schema={metaSchema}
           rootSchema={value}
           value={value}
-          onChange={jest.fn()}
+          onChange={mockFunction()}
           autoExpandAll
           expansionStateKey={expansionStateKey}
         />
       );
-      expect(screen.getByText("Schema Editor")).toBeInTheDocument();
-      expect(screen.getByTestId("xml-name-chip")).toHaveTextContent("entry");
+      assertDom(screen.getByText("Schema Editor"), 'in-document', undefined, false);
+      assertDom(screen.getByTestId("xml-name-chip"), 'text-content', "entry", false);
     }
   );
 
-  test.each([false, true])(
+  each(test, [false, true])(
     "repeated complex choices preserve sibling occurrences and order (ordered data: %s)",
     (ordered) => {
       const schema = parseMarkup(
@@ -237,7 +222,7 @@ describe("generic XML form boundary", () => {
       const people = screen.getAllByRole("combobox", {
         name: "Select person type",
       });
-      expect(people).toHaveLength(2);
+      assertLength(people, 2, false);
       fireEvent.change(people[1], { target: { value: "company" } });
       const company = screen.getByRole("combobox", {
         name: "Select company type",
@@ -252,30 +237,24 @@ describe("generic XML form boundary", () => {
         serializeMarkup(latest, "xml"),
         "application/xml"
       );
-      expect(doc.querySelector("parsererror")).toBeNull();
-      expect(
-        Array.from(doc.documentElement.children).map((node) => node.tagName)
-      ).toEqual(["person", "company"]);
-      expect(doc.querySelector("firstName")?.textContent?.trim()).toBe("Alice");
-      expect(doc.querySelector("company firstName")).toBeNull();
-      expect(doc.querySelector("company legalName")?.textContent?.trim()).toBe(
-        "Acme"
-      );
+      assertEqual(doc.querySelector("parsererror"), null, false, false);
+      assertEqual(Array.from(doc.documentElement.children).map((node) => node.tagName), ["person", "company"], true, false);
+      assertEqual(doc.querySelector("firstName")?.textContent?.trim(), "Alice", false, false);
+      assertEqual(doc.querySelector("company firstName"), null, false, false);
+      assertEqual(doc.querySelector("company legalName")?.textContent?.trim(), "Acme", false, false);
       fireEvent.change(company, { target: { value: "person" } });
       const restored = new DOMParser().parseFromString(
         serializeMarkup(latest, "xml"),
         "application/xml"
       );
-      expect(restored.querySelectorAll("person")).toHaveLength(2);
-      expect(
-        Array.from(restored.querySelectorAll("firstName")).map((node) =>
+      assertLength(restored.querySelectorAll("person"), 2, false);
+      assertEqual(Array.from(restored.querySelectorAll("firstName")).map((node) =>
           node.textContent?.trim()
-        )
-      ).toEqual(["Alice", "Bob"]);
+        ), ["Alice", "Bob"], true, false);
     }
   );
 
-  test.each(["", "xs:"])(
+  each(test, ["", "xs:"])(
     "ordinary %s XML does not become an XSD editor through its storage key or local names",
     (prefix) => {
       const schema = parseMarkup(
@@ -295,22 +274,16 @@ describe("generic XML form boundary", () => {
           schema={schema}
           rootSchema={schema}
           value={value}
-          onChange={jest.fn()}
+          onChange={mockFunction()}
           autoExpandAll
           expansionStateKey="xml-schema-form-expanded"
         />
       );
-      expect(screen.queryByText("Element Editor")).not.toBeInTheDocument();
-      expect(screen.queryByText("Attribute Editor")).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: "Convert to ComplexType" })
-      ).not.toBeInTheDocument();
-      expect(screen.getByTestId("xml-element-attribute-input")).toHaveValue(
-        "value"
-      );
-      expect(screen.getByTestId("xml-element-sequence-input")).toHaveValue(
-        "text"
-      );
+      assertDom(screen.queryByText("Element Editor"), 'in-document', undefined, true);
+      assertDom(screen.queryByText("Attribute Editor"), 'in-document', undefined, true);
+      assertDom(screen.queryByRole("button", { name: "Convert to ComplexType" }), 'in-document', undefined, true);
+      assertDom(screen.getByTestId("xml-element-attribute-input"), 'value', "value", false);
+      assertDom(screen.getByTestId("xml-element-sequence-input"), 'value', "text", false);
     }
   );
 
@@ -337,27 +310,25 @@ describe("generic XML form boundary", () => {
       );
     }
     renderForm(<Editor />);
-    expect(screen.queryByText("Schema Editor")).not.toBeInTheDocument();
+    assertDom(screen.queryByText("Schema Editor"), 'in-document', undefined, true);
     const chip = screen.getByTestId("xml-name-chip");
     fireEvent.click(
       within(chip.parentElement!).getByRole("button", { name: "Expand" })
     );
-    expect(screen.queryByText("Element Editor")).not.toBeInTheDocument();
+    assertDom(screen.queryByText("Element Editor"), 'in-document', undefined, true);
     const name = screen.getByTestId("xml-attr-xs_element-name");
     fireEvent.change(name, { target: { value: "renamed" } });
     const doc = new DOMParser().parseFromString(
       serializeMarkup(latest, "xml"),
       "application/xml"
     );
-    expect(doc.querySelector("parsererror")).toBeNull();
-    expect(
-      doc
+    assertEqual(doc.querySelector("parsererror"), null, false, false);
+    assertEqual(doc
         .getElementsByTagNameNS(
           "http://www.w3.org/2001/XMLSchema",
           "element"
         )[0]
-        .getAttribute("name")
-    ).toBe("renamed");
+        .getAttribute("name"), "renamed", false, false);
   });
 
   test("XSD facets use generic child and attribute editors without duplicate presentation", () => {
@@ -391,9 +362,9 @@ describe("generic XML form boundary", () => {
       if (expanders.length === 0) break;
       expanders.forEach((button) => fireEvent.click(button));
     }
-    expect(screen.getAllByDisplayValue("red")).toHaveLength(1);
-    expect(screen.getAllByDisplayValue("green")).toHaveLength(1);
-    expect(screen.queryByText(/Enumeration Values/)).not.toBeInTheDocument();
+    assertLength(screen.getAllByDisplayValue("red"), 1, false);
+    assertLength(screen.getAllByDisplayValue("green"), 1, false);
+    assertDom(screen.queryByText(/Enumeration Values/), 'in-document', undefined, true);
     fireEvent.change(screen.getByDisplayValue("green"), {
       target: { value: "lime" },
     });
@@ -401,22 +372,18 @@ describe("generic XML form boundary", () => {
       serializeMarkup(latest, "xml"),
       "application/xml"
     );
-    expect(doc.querySelector("parsererror")).toBeNull();
-    expect(
-      Array.from(
+    assertEqual(doc.querySelector("parsererror"), null, false, false);
+    assertEqual(Array.from(
         doc.getElementsByTagNameNS(
           "http://www.w3.org/2001/XMLSchema",
           "enumeration"
         )
-      ).map((node) => node.getAttribute("value"))
-    ).toEqual(["red", "lime"]);
-    expect(
-      doc
+      ).map((node) => node.getAttribute("value")), ["red", "lime"], true, false);
+    assertEqual(doc
         .getElementsByTagNameNS(
           "http://www.w3.org/2001/XMLSchema",
           "minLength"
         )[0]
-        .getAttribute("value")
-    ).toBe("1");
+        .getAttribute("value"), "1", false, false);
   });
 });

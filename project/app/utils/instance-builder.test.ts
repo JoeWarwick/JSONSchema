@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertContains, assertEqual, assertProperty } from '~/test/node-test-helpers';
 import {
   buildDefaultInstance,
   getControlRenderingHints,
@@ -9,7 +11,7 @@ import type { SchemaNode } from './schema-walker';
 describe('Instance Builder - Build Default Instance', () => {
   test('buildDefaultInstance should return undefined for null node', () => {
     const result = buildDefaultInstance(null as any);
-    expect(result).toBeUndefined();
+    assertEqual(result, undefined, false, false);
   });
 
   test('buildDefaultInstance should return empty object for any/wildcard', () => {
@@ -24,7 +26,7 @@ describe('Instance Builder - Build Default Instance', () => {
       isAny: true,
     };
     const result = buildDefaultInstance(node);
-    expect(result).toEqual({});
+    assertEqual(result, {}, true, false);
   });
 
   test('buildDefaultInstance should return null for simple elements', () => {
@@ -40,7 +42,7 @@ describe('Instance Builder - Build Default Instance', () => {
       elementType: 'xs:string',
     };
     const result = buildDefaultInstance(node);
-    expect(result).toBeNull();
+    assertEqual(result, null, false, false);
   });
 
   test('buildDefaultInstance should include required children for compositor', () => {
@@ -78,8 +80,8 @@ describe('Instance Builder - Build Default Instance', () => {
     };
 
     const result = buildDefaultInstance(node);
-    expect(result).toHaveProperty('firstName');
-    expect(result).not.toHaveProperty('middleName');
+    assertProperty(result, 'firstName', undefined, false, false);
+    assertProperty(result, 'middleName', undefined, true, false);
   });
 
   test('buildDefaultInstance should only include required children', () => {
@@ -117,8 +119,8 @@ describe('Instance Builder - Build Default Instance', () => {
     };
 
     const result = buildDefaultInstance(parent);
-    expect(Object.keys(result).length).toBe(1);
-    expect(result.street).toBe(null);
+    assertEqual(Object.keys(result).length, 1, false, false);
+    assertEqual(result.street, null, false, false);
   });
 
   test('buildDefaultInstance should handle nested structures', () => {
@@ -157,8 +159,8 @@ describe('Instance Builder - Build Default Instance', () => {
     };
 
     const result = buildDefaultInstance(parent);
-    expect(result.address).toBeTruthy();
-    expect(result.address.street).toBeNull();
+    assertBoolean(result.address, true, false);
+    assertEqual(result.address.street, null, false, false);
   });
 });
 
@@ -176,8 +178,8 @@ describe('Instance Builder - Control Rendering Hints', () => {
     };
 
     const hints = getControlRenderingHints(node);
-    expect(hints.controlType).toBe('select');
-    expect(hints.options).toEqual(['red', 'green', 'blue']);
+    assertEqual(hints.controlType, 'select', false, false);
+    assertEqual(hints.options, ['red', 'green', 'blue'], true, false);
   });
 
   test('getControlRenderingHints should prioritize input type', () => {
@@ -193,7 +195,7 @@ describe('Instance Builder - Control Rendering Hints', () => {
     };
 
     const hints = getControlRenderingHints(node);
-    expect(hints.controlType).toBe('email');
+    assertEqual(hints.controlType, 'email', false, false);
   });
 
   test('getControlRenderingHints should use inputType over enumeration', () => {
@@ -211,7 +213,7 @@ describe('Instance Builder - Control Rendering Hints', () => {
 
     const hints = getControlRenderingHints(node);
     // Enumerations should take precedence for rendering
-    expect(hints.controlType).toBe('select');
+    assertEqual(hints.controlType, 'select', false, false);
   });
 
   test('getControlRenderingHints should default to text', () => {
@@ -226,7 +228,7 @@ describe('Instance Builder - Control Rendering Hints', () => {
     };
 
     const hints = getControlRenderingHints(node);
-    expect(hints.controlType).toBe('text');
+    assertEqual(hints.controlType, 'text', false, false);
   });
 
   test('getControlRenderingHints should include placeholder text', () => {
@@ -242,7 +244,7 @@ describe('Instance Builder - Control Rendering Hints', () => {
     };
 
     const hints = getControlRenderingHints(node);
-    expect(hints.placeholder).toBeTruthy();
+    assertBoolean(hints.placeholder, true, false);
   });
 
   test('getControlRenderingHints should handle all input types', () => {
@@ -268,7 +270,7 @@ describe('Instance Builder - Control Rendering Hints', () => {
       };
 
       const hints = getControlRenderingHints(node);
-      expect(hints.controlType).toBe(inputType);
+      assertEqual(hints.controlType, inputType, false, false);
     }
   });
 });
@@ -278,19 +280,19 @@ describe('Instance Builder - Parse XML Instance', () => {
     const xml = '<person><firstName>John</firstName><lastName>Doe</lastName></person>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
+    assertBoolean(result, true, false);
     // Text content is stored in _text property by xmlElementToObject
-    expect(result.firstName?._text || result.firstName).toBe('John');
-    expect(result.lastName?._text || result.lastName).toBe('Doe');
+    assertEqual(result.firstName?._text || result.firstName, 'John', false, false);
+    assertEqual(result.lastName?._text || result.lastName, 'Doe', false, false);
   });
 
   test('parseXmlInstance should handle attributes', () => {
     const xml = '<person id="123"><firstName>John</firstName></person>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
-    expect(result['@id']).toBe('123');
-    expect(result.firstName?._text || result.firstName).toBe('John');
+    assertBoolean(result, true, false);
+    assertEqual(result['@id'], '123', false, false);
+    assertEqual(result.firstName?._text || result.firstName, 'John', false, false);
   });
 
   test('parseXmlInstance should handle nested elements', () => {
@@ -298,19 +300,19 @@ describe('Instance Builder - Parse XML Instance', () => {
       '<person><address><street>123 Main</street><city>Anytown</city></address></person>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
-    expect(result.address).toBeTruthy();
-    expect(result.address.street?._text || result.address.street).toBe('123 Main');
-    expect(result.address.city?._text || result.address.city).toBe('Anytown');
+    assertBoolean(result, true, false);
+    assertBoolean(result.address, true, false);
+    assertEqual(result.address.street?._text || result.address.street, '123 Main', false, false);
+    assertEqual(result.address.city?._text || result.address.city, 'Anytown', false, false);
   });
 
   test('parseXmlInstance should handle repeated elements as arrays', () => {
     const xml = '<root><item>First</item><item>Second</item><item>Third</item></root>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
-    expect(Array.isArray(result.item)).toBe(true);
-    expect(result.item.length).toBe(3);
+    assertBoolean(result, true, false);
+    assertEqual(Array.isArray(result.item), true, false, false);
+    assertEqual(result.item.length, 3, false, false);
   });
 
   test('parseXmlInstance should return null for invalid XML', () => {
@@ -318,28 +320,28 @@ describe('Instance Builder - Parse XML Instance', () => {
     const result = parseXmlInstance(xml);
 
     // Should handle parse error gracefully
-    expect(result === null || result !== undefined).toBe(true);
+    assertEqual(result === null || result !== undefined, true, false, false);
   });
 
   test('parseXmlInstance should handle empty elements', () => {
     const xml = '<person><firstName></firstName><lastName>Doe</lastName></person>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
-    expect(result.lastName?._text || result.lastName).toBe('Doe');
+    assertBoolean(result, true, false);
+    assertEqual(result.lastName?._text || result.lastName, 'Doe', false, false);
   });
 
   test('parseXmlInstance should return null for invalid input', () => {
-    expect(parseXmlInstance(null as any)).toBeNull();
-    expect(parseXmlInstance(undefined as any)).toBeNull();
-    expect(parseXmlInstance('')).toBeNull();
+    assertEqual(parseXmlInstance(null as any), null, false, false);
+    assertEqual(parseXmlInstance(undefined as any), null, false, false);
+    assertEqual(parseXmlInstance(''), null, false, false);
   });
 
   test('parseXmlInstance should handle text nodes', () => {
     const xml = '<note>This is a note</note>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
+    assertBoolean(result, true, false);
   });
 });
 
@@ -347,19 +349,19 @@ describe('Instance Builder - To XML String', () => {
   test('toXmlString should convert simple object to XML', () => {
     const xml = toXmlString({ firstName: 'John', lastName: 'Doe' }, 'person');
 
-    expect(xml).toBeTruthy();
-    expect(xml).toContain('<person');
-    expect(xml).toContain('</person>');
-    expect(xml).toContain('John');
-    expect(xml).toContain('Doe');
+    assertBoolean(xml, true, false);
+    assertContains(xml, '<person');
+    assertContains(xml, '</person>');
+    assertContains(xml, 'John');
+    assertContains(xml, 'Doe');
   });
 
   test('toXmlString should handle attributes', () => {
     const obj = { '@id': '123', firstName: 'John' };
     const xml = toXmlString(obj, 'person');
 
-    expect(xml).toContain('id="123"');
-    expect(xml).toContain('John');
+    assertContains(xml, 'id="123"');
+    assertContains(xml, 'John');
   });
 
   test('toXmlString should handle nested objects', () => {
@@ -372,9 +374,9 @@ describe('Instance Builder - To XML String', () => {
     };
     const xml = toXmlString(obj, 'person');
 
-    expect(xml).toContain('<person');
-    expect(xml).toContain('<address');
-    expect(xml).toContain('123 Main');
+    assertContains(xml, '<person');
+    assertContains(xml, '<address');
+    assertContains(xml, '123 Main');
   });
 
   test('toXmlString should handle arrays (repeated elements)', () => {
@@ -384,9 +386,9 @@ describe('Instance Builder - To XML String', () => {
     };
     const xml = toXmlString(obj, 'root');
 
-    expect(xml).toContain('<items>First</items>');
-    expect(xml).toContain('<items>Second</items>');
-    expect(xml).toContain('<items>Third</items>');
+    assertContains(xml, '<items>First</items>');
+    assertContains(xml, '<items>Second</items>');
+    assertContains(xml, '<items>Third</items>');
   });
 
   test('toXmlString should escape XML special characters', () => {
@@ -395,9 +397,9 @@ describe('Instance Builder - To XML String', () => {
     };
     const xml = toXmlString(obj, 'root');
 
-    expect(xml).toContain('&lt;');
-    expect(xml).toContain('&gt;');
-    expect(xml).toContain('&amp;');
+    assertContains(xml, '&lt;');
+    assertContains(xml, '&gt;');
+    assertContains(xml, '&amp;');
   });
 
   test('toXmlString should handle null values', () => {
@@ -407,8 +409,8 @@ describe('Instance Builder - To XML String', () => {
     };
     const xml = toXmlString(obj, 'person');
 
-    expect(xml).toBeTruthy();
-    expect(xml).toContain('Doe');
+    assertBoolean(xml, true, false);
+    assertContains(xml, 'Doe');
   });
 
   test('toXmlString should handle text content with _text key', () => {
@@ -418,7 +420,7 @@ describe('Instance Builder - To XML String', () => {
     };
     const xml = toXmlString(obj, 'note');
 
-    expect(xml).toContain('This is a note');
+    assertContains(xml, 'This is a note');
   });
 
   test('toXmlString should handle complex nested structures', () => {
@@ -436,14 +438,14 @@ describe('Instance Builder - To XML String', () => {
     const xml = toXmlString(obj, 'person');
 
     // Just verify the XML was generated and contains expected elements
-    expect(xml).toBeTruthy();
-    expect(xml).toContain('person');
-    expect(xml).toContain('id="1"');
+    assertBoolean(xml, true, false);
+    assertContains(xml, 'person');
+    assertContains(xml, 'id="1"');
   });
 
   test('toXmlString should return empty string for invalid input', () => {
-    expect(toXmlString(null, 'root')).toBe('');
-    expect(toXmlString(undefined, 'root')).toBe('');
+    assertEqual(toXmlString(null, 'root'), '', false, false);
+    assertEqual(toXmlString(undefined, 'root'), '', false, false);
   });
 
   test('toXmlString should handle circular references gracefully', () => {
@@ -452,7 +454,7 @@ describe('Instance Builder - To XML String', () => {
     const xml = toXmlString(obj, 'person');
 
     // Should not throw, should handle gracefully
-    expect(typeof xml).toBe('string');
+    assertEqual(typeof xml, 'string', false, false);
   });
 });
 
@@ -461,7 +463,7 @@ describe('Instance Builder - Build Instance From XML', () => {
     const xml = '<person><firstName>John</firstName><lastName>Doe</lastName></person>';
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
+    assertBoolean(result, true, false);
   });
 
   test('parseXmlInstance should handle complex XML', () => {
@@ -476,9 +478,9 @@ describe('Instance Builder - Build Instance From XML', () => {
     `;
     const result = parseXmlInstance(xml);
 
-    expect(result).toBeTruthy();
-    expect(result?.['@id']).toBe('1');
-    expect(result?.address).toBeTruthy();
+    assertBoolean(result, true, false);
+    assertEqual(result?.['@id'], '1', false, false);
+    assertBoolean(result?.address, true, false);
   });
 
   test('parseXmlInstance should return null for invalid XML', () => {
@@ -486,7 +488,7 @@ describe('Instance Builder - Build Instance From XML', () => {
     const result = parseXmlInstance(xml);
 
     // Should handle error gracefully
-    expect(result === null || result !== undefined).toBe(true);
+    assertEqual(result === null || result !== undefined, true, false, false);
   });
 });
 
@@ -500,9 +502,9 @@ describe('Instance Builder - Round Trip (XML ↔ Object)', () => {
     const xml = toXmlString(original, 'person');
     const parsed = parseXmlInstance(xml);
 
-    expect(parsed).toBeTruthy();
-    expect(xml).toContain('John');
-    expect(xml).toContain('Doe');
+    assertBoolean(parsed, true, false);
+    assertContains(xml, 'John');
+    assertContains(xml, 'Doe');
   });
 
   test('should preserve attributes in round trip', () => {
@@ -515,8 +517,8 @@ describe('Instance Builder - Round Trip (XML ↔ Object)', () => {
     const xml = toXmlString(original, 'person');
     const parsed = parseXmlInstance(xml);
 
-    expect(parsed?.['@id']).toBe('123');
-    expect(parsed?.['@type']).toBe('employee');
+    assertEqual(parsed?.['@id'], '123', false, false);
+    assertEqual(parsed?.['@type'], 'employee', false, false);
   });
 
   test('should preserve nested structures in round trip', () => {
@@ -532,8 +534,8 @@ describe('Instance Builder - Round Trip (XML ↔ Object)', () => {
     const xml = toXmlString(original, 'person');
     const parsed = parseXmlInstance(xml);
 
-    expect(parsed?.address).toBeTruthy();
-    expect(parsed?.address?.['@type']).toBe('home');
+    assertBoolean(parsed?.address, true, false);
+    assertEqual(parsed?.address?.['@type'], 'home', false, false);
   });
 
   test('should handle arrays in round trip', () => {
@@ -548,8 +550,8 @@ describe('Instance Builder - Round Trip (XML ↔ Object)', () => {
     const xml = toXmlString(original, 'person');
     const parsed = parseXmlInstance(xml);
 
-    expect(Array.isArray(parsed.emails)).toBe(true);
-    expect(parsed.emails.length).toBe(2);
+    assertEqual(Array.isArray(parsed.emails), true, false, false);
+    assertEqual(parsed.emails.length, 2, false, false);
   });
 });
 
@@ -614,9 +616,9 @@ describe('Instance Builder - Integration', () => {
     };
 
     const instance = buildDefaultInstance(personNode);
-    expect(instance).toBeTruthy();
-    expect(instance.firstName).toBeNull(); // Required, empty by default
-    expect(instance.address).toBeUndefined(); // Optional
+    assertBoolean(instance, true, false);
+    assertEqual(instance.firstName, null, false, false); // Required, empty by default
+    assertEqual(instance.address, undefined, false, false); // Optional
   });
 
   test('should get rendering hints for enumerated attribute', () => {
@@ -632,7 +634,7 @@ describe('Instance Builder - Integration', () => {
     };
 
     const hints = getControlRenderingHints(attr);
-    expect(hints.controlType).toBe('select');
-    expect(hints.options).toContain('red');
+    assertEqual(hints.controlType, 'select', false, false);
+    assertContains(hints.options, 'red');
   });
 });

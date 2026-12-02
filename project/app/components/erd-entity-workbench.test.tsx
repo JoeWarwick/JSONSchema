@@ -1,6 +1,7 @@
+import { afterEach, describe, it } from 'node:test';
+import { assertCalledTimes, assertContains, assertDom, assertEqual, assertLength, assertPartial, mockFunction, restoreMocks } from '~/test/node-test-helpers';
 import React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import "@testing-library/jest-dom";
 import { ErdEntityWorkbench } from "./erd-entity-workbench";
 import type { ErdModel } from "~/types/erd";
 import { TooltipProvider } from "./ui/tooltip/tooltip";
@@ -170,11 +171,11 @@ function authSessionResponse(): Response {
 
 describe("ERD entity workbench", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    restoreMocks();
   });
 
   it("uses the selected parent record to populate a composite foreign key when creating an entity", async () => {
-    const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = mockFunction(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/api/auth/session") return authSessionResponse();
       if (String(input).endsWith("/sync")) {
         return { ok: true, json: async () => snapshot } as Response;
@@ -208,28 +209,28 @@ describe("ERD entity workbench", () => {
 
       const databaseCalls = () => fetchMock.mock.calls.filter(([input]) =>
         String(input).startsWith("/api/schema/erd-database/"));
-      await waitFor(() => expect(databaseCalls()).toHaveLength(2));
+      await waitFor(() => assertLength(databaseCalls(), 2, false));
       const saveCall = databaseCalls()[1] as unknown as [RequestInfo | URL, RequestInit];
-      expect(new Headers(saveCall[1].headers).get("X-CSRF-TOKEN")).toBe("test-csrf-token");
-      expect(JSON.parse(String(saveCall[1].body))).toMatchObject({
+      assertEqual(new Headers(saveCall[1].headers).get("X-CSRF-TOKEN"), "test-csrf-token", false, false);
+      assertPartial(JSON.parse(String(saveCall[1].body)), {
         tableId: "child",
         values: { ParentId: 7, ParentRegion: "west", Label: "Child A", Enabled: "false" },
-      });
+      }, false);
       await screen.findByText("Id: 9 — Child A");
 
       fireEvent.click(screen.getByRole("button", { name: "Edit Id: 9 — Child A" }));
       const labelInput = screen.getByTestId("xml-element-Label-input");
-      expect(labelInput).toHaveValue("Child A");
+      assertDom(labelInput, 'value', "Child A", false);
       fireEvent.change(labelInput, { target: { value: "Child B" } });
       fireEvent.click(screen.getByRole("button", { name: "Save entity" }));
 
-      await waitFor(() => expect(databaseCalls()).toHaveLength(3));
+      await waitFor(() => assertLength(databaseCalls(), 3, false));
       const updateCall = databaseCalls()[2] as unknown as [RequestInfo | URL, RequestInit];
-      expect(JSON.parse(String(updateCall[1].body))).toMatchObject({
+      assertPartial(JSON.parse(String(updateCall[1].body)), {
         tableId: "child",
         rowId: 9,
         values: { ParentId: 7, ParentRegion: "west", Label: "Child B", Enabled: "false" },
-      });
+      }, false);
       await screen.findByText("Id: 9 — Child B");
     } finally {
       global.fetch = originalFetch;
@@ -237,13 +238,13 @@ describe("ERD entity workbench", () => {
   });
 
   it("opens a locally stored XML schema workbench for the selected entity root", async () => {
-    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = mockFunction(async (input: RequestInfo | URL) => {
       if (String(input) === "/api/auth/session") return authSessionResponse();
       return { ok: true, json: async () => snapshot } as Response;
     });
     const originalFetch = global.fetch;
     global.fetch = fetchMock as typeof fetch;
-    const addWorkbench = jest.fn();
+    const addWorkbench = mockFunction();
 
     try {
       render(
@@ -256,34 +257,33 @@ describe("ERD entity workbench", () => {
 
       fireEvent.click(await screen.findByRole("button", { name: "Open XML Schema" }));
 
-      expect(addWorkbench).toHaveBeenCalledTimes(1);
+      assertCalledTimes(addWorkbench, 1, false);
       const [workbench, activate] = addWorkbench.mock.calls[0] as unknown as [
         { kind: string; entries: Record<string, string> },
         boolean,
       ];
-      expect(activate).toBe(true);
-      expect(workbench.kind).toBe("xml");
-      expect(JSON.parse(workbench.entries["schema-sculptor-schema-xml"])["xs:schema"]["xs:element"]["@attributes"])
-        .toEqual({ name: "Parent", type: "Entity_parent" });
-      expect(JSON.parse(workbench.entries["schema-sculptor-instance-xml"])).toEqual({
+      assertEqual(activate, true, false, false);
+      assertEqual(workbench.kind, "xml", false, false);
+      assertEqual(JSON.parse(workbench.entries["schema-sculptor-schema-xml"])["xs:schema"]["xs:element"]["@attributes"], { name: "Parent", type: "Entity_parent" }, true, false);
+      assertEqual(JSON.parse(workbench.entries["schema-sculptor-instance-xml"]), {
         Parent: {
           Region: { _text: "" },
           Name: { _text: "" },
           Childs: [],
         },
-      });
-      expect(JSON.parse(workbench.entries["schema-sculptor-erd-origin"])).toEqual({
+      }, true, false);
+      assertEqual(JSON.parse(workbench.entries["schema-sculptor-erd-origin"]), {
         workbenchId: "test-workbench",
         sourceWorkbenchId: "test-workbench",
         rootTableId: "parent",
-      });
+      }, true, false);
     } finally {
       global.fetch = originalFetch;
     }
   });
 
   it("adds and removes a many-to-many association without changing either entity", async () => {
-    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = mockFunction(async (input: RequestInfo | URL) => {
       if (String(input) === "/api/auth/session") return authSessionResponse();
       if (String(input).endsWith("/sync")) {
         return { ok: true, json: async () => manyToManySnapshot } as Response;
@@ -317,23 +317,23 @@ describe("ERD entity workbench", () => {
       const databaseCalls = () => fetchMock.mock.calls.filter(([input]) =>
         String(input).startsWith("/api/schema/erd-database/"));
       const linkCall = databaseCalls()[1] as unknown as [RequestInfo | URL, RequestInit];
-      expect(JSON.parse(String(linkCall[1].body))).toMatchObject({
+      assertPartial(JSON.parse(String(linkCall[1].body)), {
         tableId: "enrollment",
         values: { StudentId: 1, CourseId: 3 },
-      });
+      }, false);
       const relatedSection = screen.getByRole("region", { name: "Related entities for Student" });
-      await waitFor(() => expect(within(relatedSection).getAllByRole("listitem")).toHaveLength(2));
+      await waitFor(() => assertLength(within(relatedSection).getAllByRole("listitem"), 2, false));
 
       fireEvent.click(screen.getAllByRole("button", { name: "Remove link to Course record" })[0]);
-      await waitFor(() => expect(databaseCalls()).toHaveLength(3));
+      await waitFor(() => assertLength(databaseCalls(), 3, false));
       const unlinkCall = databaseCalls()[2] as unknown as [RequestInfo | URL, RequestInit];
-      expect(String(unlinkCall[0])).toContain("/relationships/unlink");
-      expect(JSON.parse(String(unlinkCall[1].body))).toEqual({ tableId: "enrollment", rowId: 15 });
-      expect(screen.getByRole("button", { name: "Edit Id: 1 — Ada" })).toBeInTheDocument();
-      await waitFor(() => expect(within(relatedSection).getAllByRole("listitem")).toHaveLength(1));
+      assertContains(String(unlinkCall[0]), "/relationships/unlink");
+      assertEqual(JSON.parse(String(unlinkCall[1].body)), { tableId: "enrollment", rowId: 15 }, true, false);
+      assertDom(screen.getByRole("button", { name: "Edit Id: 1 — Ada" }), 'in-document', undefined, false);
+      await waitFor(() => assertLength(within(relatedSection).getAllByRole("listitem"), 1, false));
       const linkedList = within(relatedSection).getByRole("list");
-      expect(within(linkedList).getByText("Id: 3 — Physics")).toBeInTheDocument();
-      expect(within(linkedList).queryByText("Id: 2 — Algebra")).not.toBeInTheDocument();
+      assertDom(within(linkedList).getByText("Id: 3 — Physics"), 'in-document', undefined, false);
+      assertDom(within(linkedList).queryByText("Id: 2 — Algebra"), 'in-document', undefined, true);
     } finally {
       global.fetch = originalFetch;
     }

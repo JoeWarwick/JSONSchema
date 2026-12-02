@@ -1,8 +1,9 @@
+import { beforeEach, describe, test } from 'node:test';
+import { arrayContaining, assertBoolean, assertCalled, assertComparison, assertContains, assertDom, assertEqual, assertLength, each, mockFunction, stringMatching } from '~/test/node-test-helpers';
 import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { TooltipProvider } from './ui/tooltip/tooltip';
 import { XmlInstanceForm } from './xml-instance-form';
 import { parseMarkup, serializeMarkup } from '../utils/markup';
@@ -13,7 +14,7 @@ function renderForm(ui: React.ReactElement) {
 
 function getFirstCombobox(): HTMLSelectElement {
   const comboboxes = screen.getAllByRole('combobox');
-  expect(comboboxes.length).toBeGreaterThan(0);
+  assertComparison(comboboxes.length, 0, '>', false);
   return comboboxes[0] as HTMLSelectElement;
 }
 
@@ -22,7 +23,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     window.localStorage.clear();
   });
 
-  test.each(['tns:', 'p:', ''])('qualifies inserted optional nodes using the instance namespace %s', async prefix => {
+  each(test, ['tns:', 'p:', ''])('qualifies inserted optional nodes using the instance namespace %s', async prefix => {
     const schema = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/xml-form-controls-demo.xsd'), 'utf8'), 'xml',
     );
@@ -45,19 +46,19 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     const doc = new DOMParser().parseFromString(serializeMarkup(latest, 'xml'), 'application/xml');
     for (const name of ['birthDate', 'homeEmail']) {
       const nodes = doc.getElementsByTagNameNS('http://example.com/demo', name);
-      expect(nodes).toHaveLength(1);
-      expect(nodes[0].tagName).toBe(`${prefix}${name}`);
+      assertLength(nodes, 1, false);
+      assertEqual(nodes[0].tagName, `${prefix}${name}`, false, false);
     }
     fireEvent.click(screen.getByRole('button', { name: 'Remove birthDate' }));
-    expect(screen.queryByTestId('xml-element-birthDate-input')).not.toBeInTheDocument();
-    expect(serializeMarkup(latest, 'xml')).not.toContain('birthDate');
+    assertDom(screen.queryByTestId('xml-element-birthDate-input'), 'in-document', undefined, true);
+    assertContains(serializeMarkup(latest, 'xml'), 'birthDate', true);
     const choice = screen.getAllByRole('combobox').find(select =>
       [...(select as HTMLSelectElement).options].some(option => option.value === 'workEmail'));
-    expect(choice).toBeDefined();
+    assertBoolean(choice !== undefined, true, false);
     fireEvent.change(choice!, { target: { value: 'workEmail' } });
     const switched = new DOMParser().parseFromString(serializeMarkup(latest, 'xml'), 'application/xml');
-    expect(switched.getElementsByTagNameNS('http://example.com/demo', 'homeEmail')).toHaveLength(0);
-    expect(switched.getElementsByTagNameNS('http://example.com/demo', 'workEmail')).toHaveLength(1);
+    assertLength(switched.getElementsByTagNameNS('http://example.com/demo', 'homeEmail'), 0, false);
+    assertLength(switched.getElementsByTagNameNS('http://example.com/demo', 'workEmail'), 1, false);
   });
 
   test('respects explicit unqualified local elements when inserting under a default namespace', async () => {
@@ -77,10 +78,10 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     renderForm(<Editor />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add local' }));
     const doc = new DOMParser().parseFromString(serializeMarkup(latest, 'xml'), 'application/xml');
-    expect(doc.getElementsByTagName('local')[0].namespaceURI).toBeNull();
+    assertEqual(doc.getElementsByTagName('local')[0].namespaceURI, null, false, false);
   });
 
-  test.each([true, false])('renders the demo date picker with root triggers %s and retains edits', async showRootElementTriggers => {
+  each(test, [true, false])('renders the demo date picker with root triggers %s and retains edits', async showRootElementTriggers => {
     const schema = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/xml-form-controls-demo.xsd'), 'utf8'),
       'xml',
@@ -98,14 +99,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     }
     renderForm(<Editor />);
     const birthDate = await screen.findByTestId('xml-element-birthDate-input');
-    expect(birthDate).toHaveAttribute('type', 'date');
-    expect(screen.queryByRole('button', { name: /person/i }) !== null).toBe(showRootElementTriggers);
+    assertDom(birthDate, 'attribute', ['type', 'date'], false);
+    assertEqual(screen.queryByRole('button', { name: /person/i }) !== null, showRootElementTriggers, false, false);
     fireEvent.change(birthDate, { target: { value: '1990-04-23' } });
-    expect(screen.getByTestId('xml-element-birthDate-input')).toHaveValue('1990-04-23');
-    expect(serializeMarkup(latest, 'xml')).toContain('1990-04-23');
+    assertDom(screen.getByTestId('xml-element-birthDate-input'), 'value', '1990-04-23', false);
+    assertContains(serializeMarkup(latest, 'xml'), '1990-04-23');
   });
 
-  test.each(['', 'tns:'])('edits parsed %s XML leaves without stale order values or duplicate elements', async prefix => {
+  each(test, ['', 'tns:'])('edits parsed %s XML leaves without stale order values or duplicate elements', async prefix => {
     const schema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
         xmlns:tns="urn:person" targetNamespace="urn:person" elementFormDefault="qualified">
@@ -133,23 +134,23 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     renderForm(<Editor />);
     const firstName = await screen.findByTestId('xml-element-firstName-input');
     fireEvent.change(firstName, { target: { value: 'Janet' } });
-    expect(screen.getByTestId('xml-element-firstName-input')).toHaveValue('Janet');
+    assertDom(screen.getByTestId('xml-element-firstName-input'), 'value', 'Janet', false);
     fireEvent.change(screen.getByTestId('xml-element-firstName-input'), { target: { value: '' } });
-    expect(screen.getByTestId('xml-element-firstName-input')).toHaveValue('');
+    assertDom(screen.getByTestId('xml-element-firstName-input'), 'value', '', false);
     fireEvent.change(screen.getByTestId('xml-element-firstName-input'), { target: { value: 'Janet' } });
     fireEvent.change(await screen.findByTestId('xml-element-street-input'), { target: { value: 'New Street' } });
-    expect(screen.getByTestId('xml-element-street-input')).toHaveValue('New Street');
-    expect(screen.getByTestId('xml-element-city-input')).toHaveValue('Paris');
+    assertDom(screen.getByTestId('xml-element-street-input'), 'value', 'New Street', false);
+    assertDom(screen.getByTestId('xml-element-city-input'), 'value', 'Paris', false);
     const xml = serializeMarkup(latest, 'xml');
     const document = new DOMParser().parseFromString(xml, 'application/xml');
     const root = document.documentElement;
-    expect([...root.children].map(child => child.tagName)).toEqual([
+    assertEqual([...root.children].map(child => child.tagName), [
       `${prefix}firstName`, `${prefix}address`, `${prefix}alias`, `${prefix}alias`,
-    ]);
-    expect(root.getElementsByTagName(`${prefix}firstName`)[0].textContent?.trim()).toBe('Janet');
-    expect(root.getElementsByTagName(`${prefix}street`)[0].textContent?.trim()).toBe('New Street');
-    expect(root.getElementsByTagName(`${prefix}address`)[0].getAttribute('code')).toBe('A');
-    expect([...root.getElementsByTagName(`${prefix}alias`)].map(child => child.textContent?.trim())).toEqual(['First', 'Second']);
+    ], true, false);
+    assertEqual(root.getElementsByTagName(`${prefix}firstName`)[0].textContent?.trim(), 'Janet', false, false);
+    assertEqual(root.getElementsByTagName(`${prefix}street`)[0].textContent?.trim(), 'New Street', false, false);
+    assertEqual(root.getElementsByTagName(`${prefix}address`)[0].getAttribute('code'), 'A', false, false);
+    assertEqual([...root.getElementsByTagName(`${prefix}alias`)].map(child => child.textContent?.trim()), ['First', 'Second'], true, false);
   });
 
   test('uses the offline XSLT 1.0 schema for instruction triggers, modes and enum controls', () => {
@@ -157,7 +158,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/schema-for-xslt10.xsd'), 'utf8'),
       'xml',
     );
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const view = renderForm(
       <XmlInstanceForm
         schema={schema}
@@ -170,10 +171,9 @@ describe('XmlInstanceForm trigger-row behavior', () => {
         autoExpandAll
       />,
     );
-    expect(Array.from(document.querySelectorAll('button[title]')).map(button => button.getAttribute('title')))
-      .toEqual(expect.arrayContaining([expect.stringMatching(/^Add (xsl:)?template\b/)]));
-    expect(document.querySelector('button[title^="Add apply-templates"], button[title^="Add xsl:apply-templates"]')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add (xsl:)?sequence\b/ })).not.toBeInTheDocument();
+    assertEqual(Array.from(document.querySelectorAll('button[title]')).map(button => button.getAttribute('title')), arrayContaining([stringMatching(/^Add (xsl:)?template\b/)]), true, false);
+    assertDom(document.querySelector('button[title^="Add apply-templates"], button[title^="Add xsl:apply-templates"]'), 'in-document', undefined, false);
+    assertDom(screen.queryByRole('button', { name: /Add (xsl:)?sequence\b/ }), 'in-document', undefined, true);
     view.unmount();
     const outputView = renderForm(
       <XmlInstanceForm
@@ -185,8 +185,8 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
     const indent = screen.getByLabelText('indent:');
-    expect(indent.tagName).toBe('SELECT');
-    expect(within(indent).getAllByRole('option').map(option => option.getAttribute('value'))).toEqual(['', 'yes', 'no']);
+    assertEqual(indent.tagName, 'SELECT', false, false);
+    assertEqual(within(indent).getAllByRole('option').map(option => option.getAttribute('value')), ['', 'yes', 'no'], true, false);
     outputView.unmount();
     renderForm(
       <XmlInstanceForm
@@ -198,10 +198,10 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
     const mode = screen.getByLabelText('mode:');
-    expect(mode).toHaveValue('people');
+    assertDom(mode, 'value', 'people', false);
     fireEvent.change(mode, { target: { value: 'employees' } });
-    expect(onChange).toHaveBeenCalled();
-    expect(JSON.stringify(onChange.mock.calls.at(-1))).toContain('employees');
+    assertCalled(onChange, false);
+    assertContains(JSON.stringify(onChange.mock.calls.at(-1)), 'employees');
   });
 
   test('renders concrete element triggers for abstract substitution-group references', async () => {
@@ -209,7 +209,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/schema-for-xslt20.xsd'), 'utf8'),
       'xml',
     ) as any;
-    const onChange = jest.fn();
+    const onChange = mockFunction();
 
     renderForm(
       <XmlInstanceForm
@@ -224,10 +224,10 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
 
-    expect(document.querySelector('button[title^="Add xsl:template"]')).toBeInTheDocument();
-    expect(document.querySelector('button[title^="Add apply-templates"]')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add (xsl:)?declaration/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add (xsl:)?instruction/ })).not.toBeInTheDocument();
+    assertDom(document.querySelector('button[title^="Add xsl:template"]'), 'in-document', undefined, false);
+    assertDom(document.querySelector('button[title^="Add apply-templates"]'), 'in-document', undefined, false);
+    assertDom(screen.queryByRole('button', { name: /Add (xsl:)?declaration/ }), 'in-document', undefined, true);
+    assertDom(screen.queryByRole('button', { name: /Add (xsl:)?instruction/ }), 'in-document', undefined, true);
   });
 
   test('renders XSLT default-validation as a dropdown for its enumeration', () => {
@@ -244,16 +244,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
           '<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" default-validation="strip"/>',
           'xml',
         )}
-        onChange={jest.fn()}
+        onChange={mockFunction()}
         autoExpandAll
       />,
     );
 
     const defaultValidation = screen.getByLabelText('default-validation:');
-    expect(defaultValidation.tagName).toBe('SELECT');
-    expect(Array.from((defaultValidation as HTMLSelectElement).options).map((option) => option.value))
-      .toEqual(['', 'preserve', 'strip']);
-    expect(defaultValidation).toHaveValue('strip');
+    assertEqual(defaultValidation.tagName, 'SELECT', false, false);
+    assertEqual(Array.from((defaultValidation as HTMLSelectElement).options).map((option) => option.value), ['', 'preserve', 'strip'], true, false);
+    assertDom(defaultValidation, 'value', 'strip', false);
   });
 
   test('keeps the stylesheet template trigger available alongside populated top-level declarations', async () => {
@@ -261,7 +260,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/schema-for-xslt20.xsd'), 'utf8'),
       'xml',
     ) as any;
-    const onChange = jest.fn();
+    const onChange = mockFunction();
 
     renderForm(
       <XmlInstanceForm
@@ -277,15 +276,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const templateTrigger = document.querySelector('button[title^="Add xsl:template"]');
-    expect(templateTrigger).toBeInTheDocument();
-    expect(templateTrigger).toBeEnabled();
+    assertDom(templateTrigger, 'in-document', undefined, false);
+    assertDom(templateTrigger, 'enabled', undefined, false);
 
     fireEvent.click(templateTrigger!);
-    expect(onChange).toHaveBeenCalled();
+    assertCalled(onChange, false);
     const updatedValue = JSON.stringify(onChange.mock.calls[0][0]);
-    expect(updatedValue).toContain('xsl:variable');
-    expect(updatedValue).toContain('xsl:param');
-    expect(updatedValue).toContain('xsl:import');
+    assertContains(updatedValue, 'xsl:variable');
+    assertContains(updatedValue, 'xsl:param');
+    assertContains(updatedValue, 'xsl:import');
   });
 
   test('does not surface unresolved required child triggers under xsl:otherwise', async () => {
@@ -302,17 +301,17 @@ describe('XmlInstanceForm trigger-row behavior', () => {
           '<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/"><xsl:choose><xsl:otherwise><xsl:apply-templates select="//item"/></xsl:otherwise></xsl:choose></xsl:template></xsl:stylesheet>',
           'xml',
         )}
-        onChange={jest.fn()}
+        onChange={mockFunction()}
         autoExpandAll
       />,
     );
 
-    expect(screen.getAllByText('xsl:template', { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /^Add xs:restriction/ })).not.toBeInTheDocument();
+    assertComparison(screen.getAllByText('xsl:template', { exact: true }).length, 0, '>', false);
+    assertDom(screen.queryByRole('button', { name: /^Add xs:restriction/ }), 'in-document', undefined, true);
   });
 
   test('schema form renders XSLT top-level imports and annotation', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const walkingSchema = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/XMLSchema.xsd'), 'utf8'),
       'xml',
@@ -336,16 +335,16 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     await waitFor(() => {
       const importNodes = screen.getAllByRole('button', { name: 'Remove xs:import' });
       const annotationNodes = screen.getAllByText('xs:annotation', { exact: true }).filter((node) => node.tagName === 'SPAN');
-      expect(importNodes).toHaveLength(2);
-      expect(annotationNodes.length).toBeGreaterThan(0);
-      expect(screen.getAllByRole('combobox', { name: /^Select .*documentation type$/ }).length).toBeGreaterThan(0);
+      assertLength(importNodes, 2, false);
+      assertComparison(annotationNodes.length, 0, '>', false);
+      assertComparison(screen.getAllByRole('combobox', { name: /^Select .*documentation type$/ }).length, 0, '>', false);
     });
 
     const documentation = screen.getAllByRole('combobox', { name: /^Select .*documentation type$/ })[0];
     const expandDocumentation = within(documentation.parentElement!).getByRole('button', { name: 'Expand' });
     fireEvent.click(expandDocumentation);
     await waitFor(() => {
-      expect(document.querySelectorAll('textarea').length).toBeGreaterThan(0);
+      assertComparison(document.querySelectorAll('textarea').length, 0, '>', false);
     });
   });
 
@@ -368,7 +367,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
         schema={xmlSchemaDefinition}
         rootSchema={xsltSchema}
         value={{ 'xs:complexType': genericElementType }}
-        onChange={jest.fn()}
+        onChange={mockFunction()}
         autoExpandAll
         expansionStateKey="xml-schema-form-expanded"
       />,
@@ -383,30 +382,30 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     ];
     await waitFor(() => {
       const nameChips = screen.getAllByTestId('xml-name-chip').map((chip) => chip.textContent?.trim());
-      expect(nameChips).toEqual(expect.arrayContaining(expectedAttributeNames));
+      assertEqual(nameChips, arrayContaining(expectedAttributeNames), true, false);
     });
 
     for (const name of expectedAttributeNames) {
       const chip = screen.getAllByTestId('xml-name-chip').find((node) => node.textContent?.trim() === name);
-      expect(chip?.parentElement).toBeTruthy();
+      assertBoolean(chip?.parentElement, true, false);
       fireEvent.click(within(chip!.parentElement!).getByRole('button', { name: 'Expand' }));
     }
 
     await waitFor(() => {
       const attributeNames = (screen.getAllByLabelText('Attribute Name') as HTMLInputElement[])
         .map((input) => input.value);
-      expect(attributeNames).toEqual(expect.arrayContaining(expectedAttributeNames));
+      assertEqual(attributeNames, arrayContaining(expectedAttributeNames), true, false);
       const attributeTypes = (screen.getAllByLabelText('Attribute Type') as HTMLInputElement[])
         .map((input) => input.value);
-      expect(attributeTypes).toEqual(expect.arrayContaining([
+      assertEqual(attributeTypes, arrayContaining([
         'xsl:uri-list',
         'xsl:prefix-list-or-all',
         'xsl:prefix-list',
         'xsl:expression',
         'xs:anyURI',
-      ]));
-      expect(screen.getByLabelText('namespace:')).toHaveValue('##other');
-      expect(screen.getByLabelText('processContents:')).toHaveValue('lax');
+      ]), true, false);
+      assertDom(screen.getByLabelText('namespace:'), 'value', '##other', false);
+      assertDom(screen.getByLabelText('processContents:'), 'value', 'lax', false);
     });
   });
 
@@ -426,16 +425,16 @@ describe('XmlInstanceForm trigger-row behavior', () => {
         schema={xmlSchemaDefinition}
         rootSchema={targetSchema}
         value={targetSchema}
-        onChange={jest.fn()}
+        onChange={mockFunction()}
         autoExpandAll
       />,
     );
 
-    expect(await screen.findByRole('button', { name: 'Add ComplexType' })).toBeInTheDocument();
+    assertDom(await screen.findByRole('button', { name: 'Add ComplexType' }), 'in-document', undefined, false);
   });
   
   test('derives schema form root add buttons from the XSD walk', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:group name="schemaTop">
@@ -467,18 +466,18 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByText('xs:schema', { exact: true })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add Element/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add ComplexType/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add SimpleType/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add Group/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add Notation/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add AttributeGroup/i })).toHaveLength(1);
+      assertLength(screen.getAllByText('xs:schema', { exact: true }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add Element/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add ComplexType/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add SimpleType/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add Group/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add Notation/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add AttributeGroup/i }), 1, false);
     });
   });
 
   test('does not render an absent root annotation as an existing Schema Form node', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchemaDefinition = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/XMLSchema.xsd'), 'utf8'),
       'xml',
@@ -507,13 +506,13 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByTestId('xml-tag-xs_annotation')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Add xs:annotation/i })).toBeInTheDocument();
+      assertDom(screen.queryByTestId('xml-tag-xs_annotation'), 'in-document', undefined, true);
+      assertDom(screen.getByRole('button', { name: /Add xs:annotation/i }), 'in-document', undefined, false);
     });
   });
 
   test('does not render the xs:schema source wrapper as a nested schema node', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:demo">
         <xs:element name="person" type="xs:string"/>
@@ -535,12 +534,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByText('xs:schema', { exact: true })).toHaveLength(1);
+      assertLength(screen.getAllByText('xs:schema', { exact: true }), 1, false);
     });
   });
 
   test('labels inline anonymous complexTypes instead of making them look like annotation fields', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="UpgradeStep">
@@ -565,13 +564,13 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByTestId('xml-anonymous-type')).toHaveLength(1);
-      expect(screen.getByText('Anonymous type')).toBeInTheDocument();
+      assertLength(screen.getAllByTestId('xml-anonymous-type'), 1, false);
+      assertDom(screen.getByText('Anonymous type'), 'in-document', undefined, false);
     });
   });
 
   test('walks a root element with an inline complexType such as UpgradeStep', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="UpgradeStep">
@@ -596,8 +595,8 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Add Models/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /from-version/i })).toBeInTheDocument();
+      assertDom(screen.getByRole('button', { name: /Add Models/i }), 'in-document', undefined, false);
+      assertDom(screen.getByRole('button', { name: /from-version/i }), 'in-document', undefined, false);
     });
   });
 
@@ -622,12 +621,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     const personName = await screen.findByDisplayValue('PersonType');
     const personEditor = personName.closest('form')!.parentElement!.parentElement!;
     for (const name of ['id', 'active', 'favoriteColor']) {
-      expect(within(personEditor).getByTitle(`Remove ${name} attribute`)).toHaveTextContent(`-${name}`);
+      assertDom(within(personEditor).getByTitle(`Remove ${name} attribute`), 'text-content', `-${name}`, false);
     }
-    expect(within(personEditor).getByTitle('Add attribute declaration')).toHaveTextContent('+xs:attribute');
-    expect(within(personEditor).getByTitle('Add AnyAttribute namespace')).toHaveTextContent('+Any #ns');
+    assertDom(within(personEditor).getByTitle('Add attribute declaration'), 'text-content', '+xs:attribute', false);
+    assertDom(within(personEditor).getByTitle('Add AnyAttribute namespace'), 'text-content', '+Any #ns', false);
     fireEvent.click(within(personEditor).getByTitle('Add AnyAttribute namespace'));
-    expect(within(personEditor).getByTitle('Remove AnyAttribute namespace')).toHaveTextContent('-Any #ns');
+    assertDom(within(personEditor).getByTitle('Remove AnyAttribute namespace'), 'text-content', '-Any #ns', false);
     fireEvent.click(within(personEditor).getByTitle('Remove AnyAttribute namespace'));
     for (let i = 0; i < 5; i += 1) {
       const expanders = within(personEditor).queryAllByRole('button', { name: 'Expand' });
@@ -635,36 +634,36 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       expanders.forEach(button => fireEvent.click(button));
     }
     for (const name of ['id', 'active', 'favoriteColor', 'firstName', 'lastName', 'birthDate', 'address', 'homeEmail', 'workEmail']) {
-      expect(within(personEditor).getByDisplayValue(name)).toBeInTheDocument();
+      assertDom(within(personEditor).getByDisplayValue(name), 'in-document', undefined, false);
     }
 
     for (const [name, nextName] of [['active', 'enabled'], ['lastName', 'surname'], ['workEmail', 'officeEmail']]) {
       const input = within(personEditor).getByDisplayValue(name);
       fireEvent.change(input, { target: { value: nextName } });
       fireEvent.blur(input);
-      expect(within(personEditor).getByDisplayValue(nextName)).toBeInTheDocument();
+      assertDom(within(personEditor).getByDisplayValue(nextName), 'in-document', undefined, false);
     }
     let addressRow = within(personEditor).getByDisplayValue('address').parentElement!;
     while (!within(addressRow).queryByRole('button', { name: /^Remove (xs:)?element$/ })) {
       addressRow = addressRow.parentElement!;
     }
     fireEvent.click(within(addressRow).getByRole('button', { name: /^Remove (xs:)?element$/ }));
-    expect(within(personEditor).queryByDisplayValue('address')).not.toBeInTheDocument();
+    assertDom(within(personEditor).queryByDisplayValue('address'), 'in-document', undefined, true);
     const serialized = serializeMarkup(latest, 'xml');
     const doc = new DOMParser().parseFromString(serialized, 'application/xml');
-    expect(doc.querySelector('parsererror')?.textContent ?? '').toBe('');
+    assertEqual(doc.querySelector('parsererror')?.textContent ?? '', '', false, false);
     const person = Array.from(doc.getElementsByTagNameNS('http://www.w3.org/2001/XMLSchema', 'complexType'))
       .find(node => node.getAttribute('name') === 'PersonType')!;
     const names = Array.from(person.querySelectorAll('[name]')).map(node => node.getAttribute('name'));
-    expect(names).toEqual(expect.arrayContaining(['id', 'enabled', 'favoriteColor', 'firstName', 'surname', 'officeEmail']));
+    assertEqual(names, arrayContaining(['id', 'enabled', 'favoriteColor', 'firstName', 'surname', 'officeEmail']), true, false);
     for (const name of ['active', 'lastName', 'workEmail', 'address']) {
-      expect(names).not.toContain(name);
+      assertContains(names, name, true);
     }
-    expect(names).toContain('homeEmail');
+    assertContains(names, 'homeEmail');
   });
 
   test('renders UpgradeStep inline complexType content in schema form', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchemaDefinition = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/XMLSchema.xsd'), 'utf8'),
       'xml',
@@ -687,13 +686,13 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByTestId('xml-tag-xs_complexType').length).toBeGreaterThan(0);
-      expect(screen.getAllByTestId('xml-tag-xs_sequence').length).toBeGreaterThan(0);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_complexType').length, 0, '>', false);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_sequence').length, 0, '>', false);
     });
   });
 
   test('walks inline complexContent extension beneath complexType in schema form', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchemaDefinition = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/XMLSchema.xsd'), 'utf8'),
       'xml',
@@ -728,19 +727,19 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByTestId('xml-tag-xs_complexType').length).toBeGreaterThan(0);
-      expect(screen.getAllByTestId('xml-tag-xs_complexContent').length).toBeGreaterThan(0);
-      expect(screen.getAllByTestId('xml-tag-xs_extension').length).toBeGreaterThan(0);
-      expect(screen.getAllByTestId('xml-tag-xs_sequence').length).toBeGreaterThan(0);
-      expect(screen.getAllByTestId('xml-tag-xs_element').length).toBeGreaterThan(0);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_complexType').length, 0, '>', false);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_complexContent').length, 0, '>', false);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_extension').length, 0, '>', false);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_sequence').length, 0, '>', false);
+      assertComparison(screen.getAllByTestId('xml-tag-xs_element').length, 0, '>', false);
 
       const complexTypeLabel = screen.getAllByTestId('xml-tag-xs_complexType')[0];
-      expect(complexTypeLabel.parentElement?.parentElement?.querySelector('button')).toBeTruthy();
+      assertBoolean(complexTypeLabel.parentElement?.parentElement?.querySelector('button'), true, false);
     });
   });
 
   test('infers child add triggers at nested schema depth, not just the root', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="person" type="PersonType"/>
@@ -765,8 +764,8 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add firstName/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add lastName/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add firstName/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add lastName/i }), 1, false);
     });
   });
 
@@ -789,24 +788,24 @@ describe('XmlInstanceForm trigger-row behavior', () => {
         schema={xmlSchema}
         rootSchema={xmlSchema}
         value={{ person: {} }}
-        onChange={jest.fn()}
+        onChange={mockFunction()}
         autoExpandAll
         showRootElementTriggers={false}
       />,
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Add firstName' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add lastName' })).toBeInTheDocument();
+      assertDom(screen.getByRole('button', { name: 'Add firstName' }), 'in-document', undefined, false);
+      assertDom(screen.getByRole('button', { name: 'Add lastName' }), 'in-document', undefined, false);
     });
 
     const nestedTriggerNames = Array.from(container.querySelectorAll('button[aria-label^="Add "]'))
       .map((button) => button.getAttribute('aria-label'));
-    expect(nestedTriggerNames.indexOf('Add firstName')).toBeLessThan(nestedTriggerNames.indexOf('Add lastName'));
+    assertComparison(nestedTriggerNames.indexOf('Add firstName'), nestedTriggerNames.indexOf('Add lastName'), '<', false);
   });
 
   test('keeps nested xs:choice options visible when choice is inside xs:sequence', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="person" type="PersonType"/>
@@ -835,13 +834,13 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add homeEmail/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add workEmail/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add homeEmail/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add workEmail/i }), 1, false);
     });
   });
 
   test('infers an xs:element add trigger on xs:sequence compositor nodes', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="person" type="PersonType"/>
@@ -865,12 +864,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add xs:element/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add xs:element/i }), 1, false);
     });
   });
 
   test('infers an xs:attribute add trigger for xs:complexType when allowed by the walked schema', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:complexType name="complexType">
@@ -894,12 +893,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add xs:attribute/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add xs:attribute/i }), 1, false);
     });
   });
 
   test('infers complexType model branch triggers from mixed choice/sequence grammar', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:group name="typeDefParticle">
@@ -954,15 +953,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add xs:simpleContent/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add xs:simpleContent/i }), 1, false);
       for (const name of ['complexContent', 'attribute', 'all', 'choice', 'sequence']) {
-        expect(screen.getByRole('button', { name: `Add xs:${name}` })).toBeInTheDocument();
+        assertDom(screen.getByRole('button', { name: `Add xs:${name}` }), 'in-document', undefined, false);
       }
     });
   });
 
   test('infers xs:enumeration add triggers and remove controls for restriction facets', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:simpleType name="ColorType">
@@ -986,14 +985,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add xs:enumeration/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Remove value/i })).toHaveLength(2);
-      expect(screen.getAllByRole('button', { name: /Remove base/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add xs:enumeration/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Remove value/i }), 2, false);
+      assertLength(screen.getAllByRole('button', { name: /Remove base/i }), 1, false);
     });
   });
 
   test('schema form preserves ColorType enumeration rows when walking schema omits restriction children', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const walkingSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:simpleType name="ColorType">
@@ -1028,15 +1027,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Remove value/i })).toHaveLength(3);
-      expect(screen.getByDisplayValue('red')).toBeTruthy();
-      expect(screen.getByDisplayValue('green')).toBeTruthy();
-      expect(screen.getByDisplayValue('blue')).toBeTruthy();
+      assertLength(screen.getAllByRole('button', { name: /Remove value/i }), 3, false);
+      assertBoolean(screen.getByDisplayValue('red'), true, false);
+      assertBoolean(screen.getByDisplayValue('green'), true, false);
+      assertBoolean(screen.getByDisplayValue('blue'), true, false);
     });
   });
 
   test('renders a color picker when xs:element declares ui:widget color', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaWithColorWidget = {
       'xs:schema': {
         '@attributes': {
@@ -1080,13 +1079,13 @@ describe('XmlInstanceForm trigger-row behavior', () => {
 
     await waitFor(() => {
       const colorInput = document.querySelector('input[type="color"]') as HTMLInputElement | null;
-      expect(colorInput).not.toBeNull();
-      expect(colorInput?.value.toLowerCase()).toBe('#ff0000');
+      assertEqual(colorInput, null, false, true);
+      assertEqual(colorInput?.value.toLowerCase(), '#ff0000', false, false);
     });
   });
 
   test('renders a color picker for xs:attribute when ui:widget is color', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaWithAttributeColorWidget = {
       'xs:schema': {
         '@attributes': {
@@ -1129,14 +1128,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
 
     await waitFor(() => {
       const colorInput = screen.getByTestId('xml-attr-person-favoriteColor') as HTMLInputElement;
-      expect(colorInput).toBeTruthy();
-      expect(colorInput.type).toBe('color');
-      expect(colorInput.value.toLowerCase()).toBe('#00ff00');
+      assertBoolean(colorInput, true, false);
+      assertEqual(colorInput.type, 'color', false, false);
+      assertEqual(colorInput.value.toLowerCase(), '#00ff00', false, false);
     });
   });
 
   test('renders a typeable country select when ui:widget is country', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaWithCountryWidget = {
       'xs:schema': {
         '@attributes': {
@@ -1179,15 +1178,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
 
     await waitFor(() => {
       const countryInput = screen.getByTestId('xml-attr-person-country') as HTMLInputElement;
-      expect(countryInput).toBeTruthy();
-      expect(countryInput.type).toBe('text');
-      expect(countryInput.value).toBe('Canada');
-      expect(document.querySelector('datalist')).not.toBeNull();
+      assertBoolean(countryInput, true, false);
+      assertEqual(countryInput.type, 'text', false, false);
+      assertEqual(countryInput.value, 'Canada', false, false);
+      assertEqual(document.querySelector('datalist'), null, false, true);
     });
   });
 
   test('renders a typeable language tag select when ui:widget is lang', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaWithLangWidget = {
       'xs:schema': {
         '@attributes': {
@@ -1230,15 +1229,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
 
     await waitFor(() => {
       const languageInput = screen.getByTestId('xml-attr-person-languageCode') as HTMLInputElement;
-      expect(languageInput).toBeTruthy();
-      expect(languageInput.type).toBe('text');
-      expect(languageInput.value).toBe('en-US');
-      expect(document.querySelector('datalist')).not.toBeNull();
+      assertBoolean(languageInput, true, false);
+      assertEqual(languageInput.type, 'text', false, false);
+      assertEqual(languageInput.value, 'en-US', false, false);
+      assertEqual(document.querySelector('datalist'), null, false, true);
     });
   });
 
   test('restores persisted expanded paths across rerenders', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const value = {
       person: {
         address: {
@@ -1266,9 +1265,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
 
-    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual(
-      expect.arrayContaining(['person', 'person.address'])
-    );
+    assertEqual(JSON.parse(window.localStorage.getItem(storageKey) || '[]'), arrayContaining(['person', 'person.address']), true, false);
 
     rerender(
       <TooltipProvider delayDuration={0}>
@@ -1281,9 +1278,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       </TooltipProvider>
     );
 
-    expect(JSON.parse(window.localStorage.getItem(storageKey) || '[]')).toEqual(
-      expect.arrayContaining(['person', 'person.address'])
-    );
+    assertEqual(JSON.parse(window.localStorage.getItem(storageKey) || '[]'), arrayContaining(['person', 'person.address']), true, false);
   });
 
   const schema = {
@@ -1339,7 +1334,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
   } as any;
 
   test('renders trigger chips and disables add at maxOccurs', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const initial = renderForm(
       <XmlInstanceForm
         schema={schema}
@@ -1351,12 +1346,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const nicknameAdd = screen.getByRole('button', { name: /Add nickname/i });
-    expect(nicknameAdd).toBeTruthy();
-    expect(nicknameAdd.hasAttribute('disabled')).toBe(false);
+    assertBoolean(nicknameAdd, true, false);
+    assertEqual(nicknameAdd.hasAttribute('disabled'), false, false, false);
 
     fireEvent.click(nicknameAdd);
     const first = onChange.mock.calls[0][0];
-    expect(first.person.nickname).toBeTruthy();
+    assertBoolean(first.person.nickname, true, false);
 
     initial.unmount();
 
@@ -1374,11 +1369,11 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const nicknameAddAtMax = screen.getByRole('button', { name: /Add nickname/i });
-    expect(nicknameAddAtMax.hasAttribute('disabled')).toBe(true);
+    assertEqual(nicknameAddAtMax.hasAttribute('disabled'), true, false, false);
   });
 
   test('keeps element trigger row add-only and uses rhs trash for optional element instances', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     renderForm(
       <XmlInstanceForm
         schema={schema}
@@ -1390,12 +1385,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     // Optional element instances still get rhs remove control with specific node labeling.
-    expect(screen.queryByTitle('Remove nickname')).toBeTruthy();
-    expect(screen.queryByTitle('Remove element')).toBeNull();
+    assertBoolean(screen.queryByTitle('Remove nickname'), true, false);
+    assertEqual(screen.queryByTitle('Remove element'), null, false, false);
   });
 
   test('hides trigger for required singleton elements', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     renderForm(
       <XmlInstanceForm
         schema={schema}
@@ -1407,14 +1402,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     // id has minOccurs=1, so no trigger-row remove control should appear.
-    expect(screen.queryByTitle('Remove id')).toBeNull();
+    assertEqual(screen.queryByTitle('Remove id'), null, false, false);
 
     // Required singleton elements should not render a trigger chip at all.
-    expect(screen.queryByRole('button', { name: /^\+\s*id$/i })).toBeNull();
+    assertEqual(screen.queryByRole('button', { name: /^\+\s*id$/i }), null, false, false);
   });
 
   test('shows required singleton trigger with ! while missing', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
 
     renderForm(
       <XmlInstanceForm
@@ -1427,12 +1422,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const idTrigger = screen.queryByRole('button', { name: /Add id/i });
-    expect(idTrigger).toBeTruthy();
-    expect(idTrigger?.textContent || '').toContain('!');
+    assertBoolean(idTrigger, true, false);
+    assertContains(idTrigger?.textContent || '', '!');
   });
 
   test('infers bounded repeat add/remove behavior from minOccurs/maxOccurs', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const boundedSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="person" type="PersonType"/>
@@ -1455,14 +1450,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const addAliasAtMin = screen.getByRole('button', { name: /Add alias/i });
-    expect(addAliasAtMin.hasAttribute('disabled')).toBe(false);
-    expect(screen.queryByTitle('Remove alias 1')).toBeNull();
-    expect(screen.queryByTitle('Remove alias 2')).toBeNull();
+    assertEqual(addAliasAtMin.hasAttribute('disabled'), false, false, false);
+    assertEqual(screen.queryByTitle('Remove alias 1'), null, false, false);
+    assertEqual(screen.queryByTitle('Remove alias 2'), null, false, false);
 
     fireEvent.click(addAliasAtMin);
     const afterAdd = onChange.mock.calls[0][0];
-    expect(Array.isArray(afterAdd.person.alias)).toBe(true);
-    expect(afterAdd.person.alias).toHaveLength(3);
+    assertEqual(Array.isArray(afterAdd.person.alias), true, false, false);
+    assertLength(afterAdd.person.alias, 3, false);
 
     rerender(
       <TooltipProvider delayDuration={0}>
@@ -1477,12 +1472,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const addAliasAtMax = screen.getByRole('button', { name: /Add alias/i });
-    expect(addAliasAtMax.hasAttribute('disabled')).toBe(true);
-    expect(screen.queryByTitle('Remove alias 1')).toBeTruthy();
+    assertEqual(addAliasAtMax.hasAttribute('disabled'), true, false, false);
+    assertBoolean(screen.queryByTitle('Remove alias 1'), true, false);
   });
 
   test('removes repeating children only when count is above minOccurs', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const boundedSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="person" type="PersonType"/>
@@ -1505,16 +1500,16 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const removeFirstAlias = screen.getByTitle('Remove alias 1');
-    expect(removeFirstAlias).toBeTruthy();
+    assertBoolean(removeFirstAlias, true, false);
     fireEvent.click(removeFirstAlias as HTMLElement);
 
     const afterRemove = onChange.mock.calls[0][0];
-    expect(Array.isArray(afterRemove.person.alias)).toBe(true);
-    expect(afterRemove.person.alias).toHaveLength(2);
+    assertEqual(Array.isArray(afterRemove.person.alias), true, false, false);
+    assertLength(afterRemove.person.alias, 2, false);
   });
 
   test('choice sibling trigger is hidden once another choice option is present', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const choiceSchema = {
       'xs:schema': {
         'xs:element': {
@@ -1558,11 +1553,11 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const homeEmailAdd = screen.queryByRole('button', { name: /^\+\s*homeEmail$/i });
-    expect(homeEmailAdd).toBeNull();
+    assertEqual(homeEmailAdd, null, false, false);
   });
 
   test('repeatable choice keeps sibling options visible instead of forcing a single selected dropdown branch', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const repeatableChoiceSchema = {
       'xs:schema': {
         'xs:element': {
@@ -1610,7 +1605,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     // Repeating choices render with combobox for each option
-    expect(screen.queryAllByRole('combobox').length).toBeGreaterThan(0);
+    assertComparison(screen.queryAllByRole('combobox').length, 0, '>', false);
   });
 
   test('walks only the schema and two-way binds declared instance values', async () => {
@@ -1630,7 +1625,7 @@ describe('XmlInstanceForm trigger-row behavior', () => {
         rogue: { _text: 'must-not-be-walked' },
       },
     };
-    const onChange = jest.fn();
+    const onChange = mockFunction();
 
     function Harness() {
       const [value, setValue] = React.useState(initialValue);
@@ -1651,25 +1646,25 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     renderForm(<Harness />);
 
     const declaredInput = await screen.findByTestId('xml-element-declared-input');
-    expect(declaredInput).toHaveValue('before');
-    expect(screen.queryByTestId('xml-element-rogue-input')).not.toBeInTheDocument();
+    assertDom(declaredInput, 'value', 'before', false);
+    assertDom(screen.queryByTestId('xml-element-rogue-input'), 'in-document', undefined, true);
 
     fireEvent.change(declaredInput, { target: { value: 'after' } });
 
     await waitFor(() => {
-      expect(onChange).toHaveBeenCalled();
-      expect(screen.getByTestId('xml-element-declared-input')).toHaveValue('after');
+      assertCalled(onChange, false);
+      assertDom(screen.getByTestId('xml-element-declared-input'), 'value', 'after', false);
     });
-    expect(onChange.mock.calls.at(-1)?.[0]).toEqual({
+    assertEqual(onChange.mock.calls.at(-1)?.[0], {
       person: {
         declared: { _text: 'after' },
         rogue: { _text: 'must-not-be-walked' },
       },
-    });
+    }, true, false);
   });
 
   test('schema form does not synthesize missing required choice rows from walking schema', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaGrammar = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="schema" type="HolderType"/>
@@ -1694,17 +1689,17 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Add xs:import/i })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /Add xs:annotation/i })).toBeTruthy();
+      assertBoolean(screen.getByRole('button', { name: /Add xs:import/i }), true, false);
+      assertBoolean(screen.getByRole('button', { name: /Add xs:annotation/i }), true, false);
     });
 
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByTestId('xml-tag-xs_import')).toBeNull();
-    expect(screen.queryByTestId('xml-tag-xs_annotation')).toBeNull();
+    assertEqual(screen.queryByRole('combobox'), null, false, false);
+    assertEqual(screen.queryByTestId('xml-tag-xs_import'), null, false, false);
+    assertEqual(screen.queryByTestId('xml-tag-xs_annotation'), null, false, false);
   });
 
   test('schema form preserves existing sibling choice nodes without collapsing to a selected dropdown', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaGrammar = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="holder" type="HolderType"/>
@@ -1729,11 +1724,11 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     // For exclusive choices with both options present, both should render with combobox for selection
-    expect(screen.queryAllByRole('combobox').length).toBeGreaterThanOrEqual(1);
+    assertComparison(screen.queryAllByRole('combobox').length, 1, '>=', false);
   });
 
   test('schema form choice dropdown switches the active selected branch instead of snapping back', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaGrammar = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="holder" type="HolderType"/>
@@ -1758,21 +1753,21 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const combo = getFirstCombobox();
-    expect(combo).toHaveValue('xs:import');
+    assertDom(combo, 'value', 'xs:import', false);
 
     fireEvent.change(combo, { target: { value: 'xs:annotation' } });
 
     await waitFor(() => {
-      expect(onChange).toHaveBeenCalled();
+      assertCalled(onChange, false);
     });
 
     const payload = onChange.mock.calls[0][0];
-    expect(payload.holder['xs:annotation']).toBeDefined();
-    expect(payload.holder['xs:import']).toBeUndefined();
+    assertBoolean(payload.holder['xs:annotation'] !== undefined, true, false);
+    assertEqual(payload.holder['xs:import'], undefined, false, false);
   });
 
-  test('schema form keeps all demo XSD choice comboboxes after repeated switch-backs', async () => {
-    const onChange = jest.fn();
+  test('schema form keeps all demo XSD choice comboboxes after repeated switch-backs', { timeout: 30000 }, async () => {
+    const onChange = mockFunction();
     const walkingSchema = parseMarkup(
       fs.readFileSync(path.resolve(process.cwd(), 'public/schemas/XMLSchema.xsd'), 'utf8'),
       'xml',
@@ -1810,11 +1805,11 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     }) as HTMLSelectElement[];
 
     await waitFor(() => {
-      expect(getChoiceComboboxes().length).toBeGreaterThan(0);
+      assertComparison(getChoiceComboboxes().length, 0, '>', false);
     });
 
     const initialValues = getChoiceComboboxes().map((select) => select.value);
-    expect(initialValues.length).toBeGreaterThanOrEqual(2);
+    assertComparison(initialValues.length, 2, '>=', false);
 
     for (let cycle = 0; cycle < 3; cycle += 1) {
       const choiceSelects = getChoiceComboboxes();
@@ -1824,30 +1819,30 @@ describe('XmlInstanceForm trigger-row behavior', () => {
         .map((option) => option.value)
         .find((option) => option !== originalValue);
 
-      expect(replacement).toBeDefined();
+      assertBoolean(replacement !== undefined, true, false);
       fireEvent.change(select, { target: { value: replacement } });
 
       await waitFor(() => {
-        expect(getChoiceComboboxes().some((candidate) => candidate.value === replacement)).toBe(true);
+        assertEqual(getChoiceComboboxes().some((candidate) => candidate.value === replacement), true, false, false);
       });
 
       const replacementSelect = getChoiceComboboxes().find((candidate) => candidate.value === replacement);
-      expect(replacementSelect).toBeDefined();
-      expect(replacementSelect).toHaveValue(replacement);
+      assertBoolean(replacementSelect !== undefined, true, false);
+      assertDom(replacementSelect, 'value', replacement, false);
       fireEvent.change(replacementSelect!, { target: { value: originalValue } });
 
       await waitFor(() => {
-        expect(getChoiceComboboxes().length).toBeGreaterThanOrEqual(initialValues.length);
-        expect(getChoiceComboboxes().some((candidate) => candidate.value === originalValue)).toBe(true);
+        assertComparison(getChoiceComboboxes().length, initialValues.length, '>=', false);
+        assertEqual(getChoiceComboboxes().some((candidate) => candidate.value === originalValue), true, false, false);
       });
     }
 
-    expect(onChange).toHaveBeenCalled();
-    expect(getChoiceComboboxes().length).toBeGreaterThanOrEqual(initialValues.length);
-  }, 30000);
+    assertCalled(onChange, false);
+    assertComparison(getChoiceComboboxes().length, initialValues.length, '>=', false);
+  });
 
   test('schema form inline complexType repeatable choice keeps sibling nodes visible', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const schemaGrammar = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="holder">
@@ -1876,11 +1871,11 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     // Either as comboboxes or as individual elements depending on rendering path
     const comboboxes = screen.queryAllByRole('combobox');
     const inputs = screen.queryAllByRole('textbox');
-    expect(comboboxes.length + inputs.length).toBeGreaterThan(0);
+    assertComparison(comboboxes.length + inputs.length, 0, '>', false);
   });
 
   test('schema form root does not duplicate top-level add triggers with prefixed child triggers', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="schema" type="SchemaType"/>
@@ -1911,18 +1906,18 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: /Add Element/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add ComplexType/i })).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: /Add Group/i })).toHaveLength(1);
+      assertLength(screen.getAllByRole('button', { name: /Add Element/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add ComplexType/i }), 1, false);
+      assertLength(screen.getAllByRole('button', { name: /Add Group/i }), 1, false);
     });
 
-    expect(screen.queryByRole('button', { name: /Add xs:element/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add xs:complexType/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add xs:group/i })).toBeNull();
+    assertEqual(screen.queryByRole('button', { name: /Add xs:element/i }), null, false, false);
+    assertEqual(screen.queryByRole('button', { name: /Add xs:complexType/i }), null, false, false);
+    assertEqual(screen.queryByRole('button', { name: /Add xs:group/i }), null, false, false);
   });
 
   test('optional choice shows rhs trash near dropdown and removes selected branch', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const optionalChoiceSchema = {
       'xs:schema': {
         'xs:element': {
@@ -1970,15 +1965,15 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const removeChoice = screen.queryByTitle('Remove selected workEmail option');
-    expect(removeChoice).toBeTruthy();
+    assertBoolean(removeChoice, true, false);
     fireEvent.click(removeChoice as HTMLElement);
 
     const payload = onChange.mock.calls[0][0];
-    expect(payload.person.workEmail).toBeUndefined();
+    assertEqual(payload.person.workEmail, undefined, false, false);
   });
 
   test('choice switch preserves existing name data without inventing a name on the new branch', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const optionalChoiceSchema = {
       'xs:schema': {
         'xs:element': {
@@ -2037,22 +2032,22 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     renderForm(<StatefulChoiceHarness />);
 
     const combo = getFirstCombobox();
-    expect(combo).toHaveValue('workEmail');
-    expect(screen.getByTestId('xml-name-chip')).toHaveTextContent('workEmail');
+    assertDom(combo, 'value', 'workEmail', false);
+    assertDom(screen.getByTestId('xml-name-chip'), 'text-content', 'workEmail', false);
 
     fireEvent.change(combo, { target: { value: 'homeEmail' } });
 
     await waitFor(() => {
-      expect(onChange).toHaveBeenCalled();
-      expect(combo).toHaveValue('homeEmail');
+      assertCalled(onChange, false);
+      assertDom(combo, 'value', 'homeEmail', false);
     });
 
-    expect(screen.queryByTestId('xml-name-chip')).not.toBeInTheDocument();
-    expect(screen.getByTitle('Remove selected homeEmail option')).toBeTruthy();
+    assertDom(screen.queryByTestId('xml-name-chip'), 'in-document', undefined, true);
+    assertBoolean(screen.getByTitle('Remove selected homeEmail option'), true, false);
   });
 
   test('schema form renders the root element declaration name in the schema editor', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const xmlSchema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
         <xs:element name="person" type="xs:string"/>
@@ -2070,12 +2065,12 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
 
-    expect(screen.getAllByText('person', { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.getByText('xs:schema', { exact: true })).toBeTruthy();
+    assertComparison(screen.getAllByText('person', { exact: true }).length, 0, '>', false);
+    assertBoolean(screen.getByText('xs:schema', { exact: true }), true, false);
   });
 
   test('choice switch omits schema name metadata and retargets optional remove action', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const optionalChoiceSchema = {
       'xs:schema': {
         'xs:element': {
@@ -2137,20 +2132,20 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     fireEvent.change(combo, { target: { value: 'homeEmail' } });
 
     await waitFor(() => {
-      expect(screen.getByRole('combobox')).toHaveValue('homeEmail');
-      expect(onChange).toHaveBeenCalled();
+      assertDom(screen.getByRole('combobox'), 'value', 'homeEmail', false);
+      assertCalled(onChange, false);
     });
 
     const latestPayload = onChange.mock.calls[onChange.mock.calls.length - 1][0];
-    expect(latestPayload.person.workEmail).toBeUndefined();
-    expect(latestPayload.person.homeEmail).toEqual({ _text: '' });
-    expect(screen.getByTestId('xml-element-homeEmail-input')).toBeInTheDocument();
-    expect(within(screen.getByRole('combobox').parentElement!).queryByRole('button', { name: 'Collapse' })).not.toBeInTheDocument();
-    expect(screen.getByTitle('Remove selected homeEmail option')).toBeTruthy();
+    assertEqual(latestPayload.person.workEmail, undefined, false, false);
+    assertEqual(latestPayload.person.homeEmail, { _text: '' }, true, false);
+    assertDom(screen.getByTestId('xml-element-homeEmail-input'), 'in-document', undefined, false);
+    assertDom(within(screen.getByRole('combobox').parentElement!).queryByRole('button', { name: 'Collapse' }), 'in-document', undefined, true);
+    assertBoolean(screen.getByTitle('Remove selected homeEmail option'), true, false);
   });
 
   test('simple choice places optional trash button to the rhs of input', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const optionalChoiceSchema = {
       'xs:schema': {
         'xs:element': {
@@ -2200,11 +2195,11 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     const input = screen.getByDisplayValue('a@corp.test');
     const removeChoice = screen.getByTitle('Remove selected workEmail option');
 
-    expect(input.nextElementSibling).toBe(removeChoice);
+    assertEqual(input.nextElementSibling, removeChoice, false, false);
   });
 
   test('keeps sibling root options visible and allows switching active root', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const rootSchema = {
       'xs:schema': {
         'xs:element': [
@@ -2231,22 +2226,22 @@ describe('XmlInstanceForm trigger-row behavior', () => {
 
     const personButton = screen.getByRole('button', { name: /^\+\s*person\s*!$/i });
     const noteButton = screen.getByRole('button', { name: /^\+\s*note\s*!$/i });
-    expect(personButton).toBeTruthy();
-    expect(noteButton).toBeTruthy();
+    assertBoolean(personButton, true, false);
+    assertBoolean(noteButton, true, false);
 
     fireEvent.click(personButton);
     const switchedPayload = onChange.mock.calls[0][0];
-    expect(switchedPayload.employee).toBeUndefined();
-    expect(switchedPayload.person).toBeTruthy();
+    assertEqual(switchedPayload.employee, undefined, false, false);
+    assertBoolean(switchedPayload.person, true, false);
 
     const employeeButton = screen.getByTitle('employee already selected (1/1)');
-    expect(employeeButton).toBeTruthy();
-    expect(employeeButton.getAttribute('aria-pressed')).toBe('true');
-    expect(employeeButton.hasAttribute('disabled')).toBe(false);
+    assertBoolean(employeeButton, true, false);
+    assertEqual(employeeButton.getAttribute('aria-pressed'), 'true', false, false);
+    assertEqual(employeeButton.hasAttribute('disabled'), false, false, false);
   });
 
   test('treats only global min:1 max:1 elements as the schema choice set', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const rootSchema = {
       'xs:schema': {
         'xs:element': [
@@ -2272,14 +2267,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
 
-    expect(screen.getByTitle('person already selected (1/1)')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^\+\s*employee\s*!$/i })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^\+\s*note$/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^\+\s*archive$/i })).toBeNull();
+    assertBoolean(screen.getByTitle('person already selected (1/1)'), true, false);
+    assertBoolean(screen.getByRole('button', { name: /^\+\s*employee\s*!$/i }), true, false);
+    assertEqual(screen.queryByRole('button', { name: /^\+\s*note$/i }), null, false, false);
+    assertEqual(screen.queryByRole('button', { name: /^\+\s*archive$/i }), null, false, false);
   });
 
   test('renders inherited attributes and elements for an inline extension based on modelType', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const modelSchema = parseMarkup(`<?xml version="1.0" encoding="UTF-8"?>
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:complexType name="modelType">
@@ -2315,18 +2310,18 @@ describe('XmlInstanceForm trigger-row behavior', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /^\+\s*name$/i })).toBeTruthy();
+    assertBoolean(screen.getByRole('button', { name: /^\+\s*name$/i }), true, false);
     // namespace is optional (no use="required"), so it may not render as a trigger button if no default value exists
     const namespaceButton = screen.queryByRole('button', { name: /^\+\s*namespace$/i });
     if (namespaceButton) {
-      expect(namespaceButton).toBeTruthy();
+      assertBoolean(namespaceButton, true, false);
     }
     // PostScript is present in the value, so there should be a Remove button
-    expect(screen.getByRole('button', { name: /Remove PostScript/i })).toBeTruthy();
+    assertBoolean(screen.getByRole('button', { name: /Remove PostScript/i }), true, false);
   });
 
   test('removes attributes declared in an inline complexContent extension on the model element', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const modelSchema = parseMarkup(`<?xml version="1.0" encoding="UTF-8"?>
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:element name="UpgradeStep">
@@ -2373,17 +2368,17 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     const removeButton = screen.getByTitle('Remove version-number');
-    expect(removeButton).toBeTruthy();
+    assertBoolean(removeButton, true, false);
 
     fireEvent.click(removeButton as HTMLElement);
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    await waitFor(() => assertCalled(onChange, false));
     const payload = onChange.mock.calls[0][0];
-    expect(payload.UpgradeStep.Models.Model['@attributes']?.['version-number']).toBeUndefined();
-    expect(payload.UpgradeStep.Models.Model['@attributes']?.name).toBe('DemoModel');
+    assertEqual(payload.UpgradeStep.Models.Model['@attributes']?.['version-number'], undefined, false, false);
+    assertEqual(payload.UpgradeStep.Models.Model['@attributes']?.name, 'DemoModel', false, false);
   });
 
   test('keeps the @attributes bag when deleting a single attribute from the second model in the list', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const modelSchema = parseMarkup(`<?xml version="1.0" encoding="UTF-8"?>
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:element name="UpgradeStep">
@@ -2433,17 +2428,17 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     const removeButton = screen.getAllByTitle('Remove version-number')[1];
     fireEvent.click(removeButton as HTMLElement);
 
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    await waitFor(() => assertCalled(onChange, false));
     const payload = onChange.mock.calls[0][0];
     const attrs = payload.UpgradeStep.Models.Model[1]?.['@attributes'];
 
-    expect(attrs).toBeTruthy();
-    expect(attrs?.['version-number']).toBeUndefined();
-    expect(attrs?.name).toBe('Bravo');
+    assertBoolean(attrs, true, false);
+    assertEqual(attrs?.['version-number'], undefined, false, false);
+    assertEqual(attrs?.name, 'Bravo', false, false);
   });
 
   test('uses attribute trigger row for remove controls and hides inline attribute trash', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
 
     renderForm(
       <XmlInstanceForm
@@ -2456,14 +2451,14 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     );
 
     // Present optional attribute gets trigger-row trash chip.
-    expect(screen.queryByTitle('Remove alias')).toBeTruthy();
+    assertBoolean(screen.queryByTitle('Remove alias'), true, false);
 
     // Present attribute disables its + trigger chip.
     const aliasAdd = screen.getByRole('button', { name: /^\+\s*alias$/i });
-    expect(aliasAdd.hasAttribute('disabled')).toBe(true);
+    assertEqual(aliasAdd.hasAttribute('disabled'), true, false, false);
 
     // Inline per-row "Remove attribute" buttons are removed.
-    expect(screen.queryByTitle('Remove attribute')).toBeNull();
+    assertEqual(screen.queryByTitle('Remove attribute'), null, false, false);
   });
 
 });

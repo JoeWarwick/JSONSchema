@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertComparison, assertContains, assertEqual, assertLength, assertThrows, each } from '~/test/node-test-helpers';
 import {
   emptyTransform, flattenTransformNodes, generateXslt, MAX_XML_LENGTH, parseTransform,
   parseTransformXml, xmlStructure, OUTPUT_BUNDLE_NAMESPACE, readTransformResults, transformOutputs,
@@ -25,8 +27,8 @@ export function fixtureMapping(definition: TransformDefinition, sourceName: stri
 describe('Transform XML mapping', () => {
   it('deduplicates repeated nodes and retains fields observed in later instances', () => {
     const nodes = flattenTransformNodes(xmlStructure('<root><row><a/></row><row><b/></row></root>'));
-    expect(nodes.map(node => node.label)).toEqual(['root', 'row', 'a', 'b']);
-    expect(nodes[1].repeated).toBe(true);
+    assertEqual(nodes.map(node => node.label), ['root', 'row', 'a', 'b'], true, false);
+    assertEqual(nodes[1].repeated, true, false, false);
   });
 
   it('generates namespace-aware XSLT 1.0 with relative repeated contexts and attributes before elements', () => {
@@ -37,17 +39,17 @@ describe('Transform XML mapping', () => {
       fixtureMapping(definition, 'name', 'customer'),
     ];
     const xslt = generateXslt(definition);
-    expect(xslt).toContain('version="1.0"');
-    expect(xslt).toContain('<xsl:apply-templates');
-    expect(xslt).toContain('<xsl:template match="*" mode="mapping-1">');
-    expect(xslt).not.toContain('xsl:for-each');
-    expect(xslt).toContain('name="invoice" namespace="urn:target"');
-    expect(xslt).toContain("namespace-uri()='urn:source'");
-    expect(xslt).toContain(`select="@*[local-name()='id'`);
-    expect(xslt).not.toContain('&apos;');
-    expect(xslt.indexOf('name="code"')).toBeLessThan(xslt.indexOf('name="customer"'));
-    expect(parseTransformXml(xslt).documentElement.localName).toBe('stylesheet');
-    expect(generateXslt(definition)).toBe(xslt);
+    assertContains(xslt, 'version="1.0"');
+    assertContains(xslt, '<xsl:apply-templates');
+    assertContains(xslt, '<xsl:template match="*" mode="mapping-1">');
+    assertContains(xslt, 'xsl:for-each', true);
+    assertContains(xslt, 'name="invoice" namespace="urn:target"');
+    assertContains(xslt, "namespace-uri()='urn:source'");
+    assertContains(xslt, `select="@*[local-name()='id'`);
+    assertContains(xslt, '&apos;', true);
+    assertComparison(xslt.indexOf('name="code"'), xslt.indexOf('name="customer"'), '<', false);
+    assertEqual(parseTransformXml(xslt).documentElement.localName, 'stylesheet', false, false);
+    assertEqual(generateXslt(definition), xslt, false, false);
   });
 
   it('supports constant escaping and text values alongside mapped attributes', () => {
@@ -60,8 +62,8 @@ describe('Transform XML mapping', () => {
       { ...fixtureMapping(definition, '@code', '@code', 'constant'), constant: '<hello & "world">' },
     ];
     const xslt = generateXslt(definition);
-    expect(xslt).toContain('&lt;hello &amp; &quot;world&quot;&gt;');
-    expect(xslt.indexOf('<xsl:attribute')).toBeLessThan(xslt.indexOf('<xsl:value-of'));
+    assertContains(xslt, '&lt;hello &amp; &quot;world&quot;&gt;');
+    assertComparison(xslt.indexOf('<xsl:attribute'), xslt.indexOf('<xsl:value-of'), '<', false);
   });
 
   it('dispatches nested repeating groups relative to their enclosing source template', () => {
@@ -78,15 +80,15 @@ describe('Transform XML mapping', () => {
     const stylesheet = parseTransformXml(generateXslt(definition));
     const ns = 'http://www.w3.org/1999/XSL/Transform';
     const calls = Array.from(stylesheet.getElementsByTagNameNS(ns, 'apply-templates'));
-    expect(calls).toHaveLength(2);
+    assertLength(calls, 2, false);
     const nestedCall = calls.find(call => call.getAttribute('mode') === 'invoice-items')!;
-    expect(nestedCall.getAttribute('select')).toBe("*[local-name()='lines' and namespace-uri()='']/*[local-name()='line' and namespace-uri()='']");
+    assertEqual(nestedCall.getAttribute('select'), "*[local-name()='lines' and namespace-uri()='']/*[local-name()='line' and namespace-uri()='']", false, false);
     const parentTemplate = Array.from(stylesheet.getElementsByTagNameNS(ns, 'template'))
       .find(template => template.contains(nestedCall));
-    expect(parentTemplate?.getAttribute('mode')).toBe('invoices');
+    assertEqual(parentTemplate?.getAttribute('mode'), 'invoices', false, false);
     const value = stylesheet.getElementsByTagNameNS(ns, 'value-of')[0];
-    expect(value.getAttribute('select')).toBe("*[local-name()='sku' and namespace-uri()='']");
-    expect(generateXslt(definition)).not.toContain('xsl:for-each');
+    assertEqual(value.getAttribute('select'), "*[local-name()='sku' and namespace-uri()='']", false, false);
+    assertContains(generateXslt(definition), 'xsl:for-each', true);
   });
 
   it('uses distinct modes when one source collection maps to multiple target collections', () => {
@@ -105,30 +107,30 @@ describe('Transform XML mapping', () => {
     const xslt = generateXslt(definition);
     const stylesheet = parseTransformXml(xslt);
     const calls = Array.from(stylesheet.getElementsByTagNameNS(ns, 'apply-templates'));
-    expect(calls.map(call => call.getAttribute('mode'))).toEqual(['mapping-1', 'mapping-2']);
-    expect(calls[0].getAttribute('select')).toBe(calls[1].getAttribute('select'));
-    expect(stylesheet.getElementsByTagNameNS(ns, 'template')).toHaveLength(3);
+    assertEqual(calls.map(call => call.getAttribute('mode')), ['mapping-1', 'mapping-2'], true, false);
+    assertEqual(calls[0].getAttribute('select'), calls[1].getAttribute('select'), false, false);
+    assertLength(stylesheet.getElementsByTagNameNS(ns, 'template'), 3, false);
     definition.mappings.reverse();
-    expect(generateXslt(definition)).toBe(xslt);
+    assertEqual(generateXslt(definition), xslt, false, false);
 
     const firstGroup = definition.mappings.find(rule => rule.id === 'row-entry')!;
     firstGroup.templateMode = ' mapping-2 ';
     const namedXslt = generateXslt(definition);
     const namedStylesheet = parseTransformXml(namedXslt);
-    expect(Array.from(namedStylesheet.getElementsByTagNameNS(ns, 'apply-templates'))
-      .map(call => call.getAttribute('mode'))).toEqual(['mapping-2', 'mapping-3']);
-    expect(Array.from(namedStylesheet.getElementsByTagNameNS(ns, 'template'))
-      .map(template => template.getAttribute('mode'))).toEqual([null, 'mapping-2', 'mapping-3']);
+    assertEqual(Array.from(namedStylesheet.getElementsByTagNameNS(ns, 'apply-templates'))
+      .map(call => call.getAttribute('mode')), ['mapping-2', 'mapping-3'], true, false);
+    assertEqual(Array.from(namedStylesheet.getElementsByTagNameNS(ns, 'template'))
+      .map(template => template.getAttribute('mode')), [null, 'mapping-2', 'mapping-3'], true, false);
     definition.mappings.reverse();
-    expect(generateXslt(definition)).toBe(namedXslt);
+    assertEqual(generateXslt(definition), namedXslt, false, false);
     definition.mappings.find(rule => rule.id === 'row-copy')!.templateMode = 'mapping-2';
-    expect(() => generateXslt(definition)).toThrow('already used');
+    assertThrows(() => generateXslt(definition), 'already used', false);
   });
 
-  it.each(['9invoice', 'two words', 'prefix:invoice', 'bad"mode', 'a/b', 'a&b'])('rejects invalid template mode %s', templateMode => {
+  each(it, ['9invoice', 'two words', 'prefix:invoice', 'bad"mode', 'a/b', 'a&b'])('rejects invalid template mode %s', templateMode => {
     const definition = fixtureDefinition();
     definition.mappings = [{ ...fixtureMapping(definition, 'order', 'invoice', 'repeat'), templateMode }];
-    expect(() => generateXslt(definition)).toThrow('Invalid template mode');
+    assertThrows(() => generateXslt(definition), 'Invalid template mode', false);
   });
 
   it('treats blank modes as automatic and ignores template modes on value mappings', () => {
@@ -137,34 +139,34 @@ describe('Transform XML mapping', () => {
       { ...fixtureMapping(definition, 'order', 'invoice', 'repeat'), templateMode: '  ' },
       { ...fixtureMapping(definition, 'name', 'customer'), templateMode: 'not a template' },
     ];
-    expect(generateXslt(definition)).toContain('mode="mapping-1"');
-    expect(generateXslt(definition)).not.toContain('not a template');
+    assertContains(generateXslt(definition), 'mode="mapping-1"');
+    assertContains(generateXslt(definition), 'not a template', true);
     definition.mappings[0].templateMode = '_Invoice.items-2';
-    expect(generateXslt(definition)).toContain('mode="_Invoice.items-2"');
+    assertContains(generateXslt(definition), 'mode="_Invoice.items-2"');
   });
 
   it('requires explicit repeating group rules and flags stale source/target mappings', () => {
     const definition = fixtureDefinition();
     definition.mappings = [fixtureMapping(definition, 'name', 'customer')];
-    expect(() => generateXslt(definition)).toThrow('repeating group');
+    assertThrows(() => generateXslt(definition), 'repeating group', false);
     definition.mappings.unshift(fixtureMapping(definition, 'order', 'invoice', 'repeat'));
     definition.mappings[1].source = 'missing';
-    expect(() => generateXslt(definition)).toThrow('source field no longer exists');
+    assertThrows(() => generateXslt(definition), 'source field no longer exists', false);
     definition.mappings[1].target = 'missing';
-    expect(() => generateXslt(definition)).toThrow('target field no longer exists');
+    assertThrows(() => generateXslt(definition), 'target field no longer exists', false);
   });
 
   it('rejects duplicate target mappings instead of silently choosing one', () => {
     const definition = fixtureDefinition();
     const rule = fixtureMapping(definition, 'order', 'invoice', 'repeat');
     definition.mappings = [rule, { ...rule, id: 'duplicate' }];
-    expect(() => generateXslt(definition)).toThrow('Multiple mappings');
+    assertThrows(() => generateXslt(definition), 'Multiple mappings', false);
   });
 
   it('prevents repeating the document root and producing multiple XML documents', () => {
     const definition = fixtureDefinition();
     definition.mappings = [fixtureMapping(definition, 'order', 'invoices', 'repeat')];
-    expect(() => generateXslt(definition)).toThrow('document root');
+    assertThrows(() => generateXslt(definition), 'document root', false);
   });
 
   it('quotes namespace URIs containing apostrophes and double quotes in XPath expressions', () => {
@@ -175,26 +177,26 @@ describe('Transform XML mapping', () => {
     };
     definition.mappings = [fixtureMapping(definition, 'a', 'b')];
     const xslt = generateXslt(definition);
-    expect(xslt).toContain('concat(');
-    expect(xslt).not.toContain('&apos;');
-    expect(xslt).toContain('&quot;');
+    assertContains(xslt, 'concat(');
+    assertContains(xslt, '&apos;', true);
+    assertContains(xslt, '&quot;');
     const stylesheet = parseTransformXml(xslt);
-    expect(stylesheet.documentElement.localName).toBe('stylesheet');
+    assertEqual(stylesheet.documentElement.localName, 'stylesheet', false, false);
     const select = stylesheet.getElementsByTagNameNS('http://www.w3.org/1999/XSL/Transform', 'value-of')[0].getAttribute('select');
-    expect(select).toBe(`/*[local-name()='a' and namespace-uri()=concat('urn:it', "'", 's"quoted')]`);
+    assertEqual(select, `/*[local-name()='a' and namespace-uri()=concat('urn:it', "'", 's"quoted')]`, false, false);
   });
 
   it('round-trips a definition and rejects invalid saved definitions', () => {
     const definition = fixtureDefinition();
     definition.mappings = [fixtureMapping(definition, 'order', 'invoice', 'repeat')];
-    expect(parseTransform(JSON.stringify(definition))).toEqual(definition);
+    assertEqual(parseTransform(JSON.stringify(definition)), definition, true, false);
     definition.mappings[0].templateMode = 'invoices';
-    expect(parseTransform(JSON.stringify(definition))).toEqual(definition);
-    expect(() => parseTransform(JSON.stringify({
+    assertEqual(parseTransform(JSON.stringify(definition)), definition, true, false);
+    assertThrows(() => parseTransform(JSON.stringify({
       ...definition, mappings: [{ ...definition.mappings[0], templateMode: 42 }],
-    }))).toThrow('Invalid');
-    expect(() => parseTransform('{"version":2}')).toThrow('unsupported');
-    expect(() => parseTransform(JSON.stringify({ ...definition, mappings: [{ mode: 'javascript' }] }))).toThrow('Invalid');
+    })), 'Invalid', false);
+    assertThrows(() => parseTransform('{"version":2}'), 'unsupported', false);
+    assertThrows(() => parseTransform(JSON.stringify({ ...definition, mappings: [{ mode: 'javascript' }] })), 'Invalid', false);
   });
 
   it('bundles outputs using isolated functional modes and preserves existing single-output generation', () => {
@@ -207,33 +209,32 @@ describe('Transform XML mapping', () => {
     definition.outputs = [{ id: 'other', name: 'Second output', target: definition.target, mappings: definition.mappings }];
     const stylesheet = parseTransformXml(generateXslt(definition));
     const ns = 'http://www.w3.org/1999/XSL/Transform';
-    expect(stylesheet.getElementsByTagNameNS(OUTPUT_BUNDLE_NAMESPACE, 'document')).toHaveLength(2);
-    expect(Array.from(stylesheet.getElementsByTagNameNS(ns, 'apply-templates')).map(element => element.getAttribute('mode')))
-      .toEqual(['output-1-records', 'output-2-records']);
-    expect(Array.from(stylesheet.getElementsByTagNameNS(ns, 'template')).filter(element => element.getAttribute('match') === '/')).toHaveLength(1);
-    expect(generateXslt({ ...definition, outputs: [] })).toBe(single);
-    expect(parseTransform(JSON.stringify(definition))).toEqual(definition);
+    assertLength(stylesheet.getElementsByTagNameNS(OUTPUT_BUNDLE_NAMESPACE, 'document'), 2, false);
+    assertEqual(Array.from(stylesheet.getElementsByTagNameNS(ns, 'apply-templates')).map(element => element.getAttribute('mode')), ['output-1-records', 'output-2-records'], true, false);
+    assertLength(Array.from(stylesheet.getElementsByTagNameNS(ns, 'template')).filter(element => element.getAttribute('match') === '/'), 1, false);
+    assertEqual(generateXslt({ ...definition, outputs: [] }), single, false, false);
+    assertEqual(parseTransform(JSON.stringify(definition)), definition, true, false);
     definition.outputs[0].mappings = [];
-    expect(() => generateXslt(definition)).toThrow('Second output: Add at least one mapping');
+    assertThrows(() => generateXslt(definition), 'Second output: Add at least one mapping', false);
   });
 
   it('rejects duplicate/reserved output IDs, malformed mappings and over-limit definitions', () => {
     const definition = fixtureDefinition();
     const output = { id: 'second', name: 'Second', target: definition.target, mappings: [] };
-    expect(() => parseTransform(JSON.stringify({ ...definition, outputs: [output, output] }))).toThrow('unique');
-    expect(() => parseTransform(JSON.stringify({ ...definition, outputs: [{ ...output, id: 'primary' }] }))).toThrow('Invalid');
-    expect(() => parseTransform(JSON.stringify({ ...definition, outputs: [{ ...output, mappings: [{}] }] }))).toThrow('Invalid');
-    expect(() => parseTransform(JSON.stringify({
+    assertThrows(() => parseTransform(JSON.stringify({ ...definition, outputs: [output, output] })), 'unique', false);
+    assertThrows(() => parseTransform(JSON.stringify({ ...definition, outputs: [{ ...output, id: 'primary' }] })), 'Invalid', false);
+    assertThrows(() => parseTransform(JSON.stringify({ ...definition, outputs: [{ ...output, mappings: [{}] }] })), 'Invalid', false);
+    assertThrows(() => parseTransform(JSON.stringify({
       ...definition, outputs: Array.from({ length: 16 }, (_, index) => ({ ...output, id: `output-${index}` })),
-    }))).toThrow('16 outputs');
+    })), '16 outputs', false);
     definition.mappings = [
       fixtureMapping(definition, 'order', 'invoice', 'repeat'), fixtureMapping(definition, 'name', 'customer'),
     ];
     definition.outputs = Array.from({ length: 15 }, (_, index) => ({
       ...output, id: `output-${index}`, mappings: definition.mappings,
     }));
-    expect(transformOutputs(parseTransform(JSON.stringify(definition)))).toHaveLength(16);
-    expect(parseTransformXml(generateXslt(definition)).getElementsByTagNameNS(OUTPUT_BUNDLE_NAMESPACE, 'document')).toHaveLength(16);
+    assertLength(transformOutputs(parseTransform(JSON.stringify(definition))), 16, false);
+    assertLength(parseTransformXml(generateXslt(definition)).getElementsByTagNameNS(OUTPUT_BUNDLE_NAMESPACE, 'document'), 16, false);
   });
 
   it('unpacks expected results in definition order, retaining namespaces and target schemas', () => {
@@ -244,13 +245,13 @@ describe('Transform XML mapping', () => {
       <b:document id="second"><t:invoices><t:invoice/></t:invoices></b:document>
       <b:document id="primary"><t:invoices><t:invoice code="7"/></t:invoices></b:document>
     </b:outputs>`, definition);
-    expect(results.map(result => result.id)).toEqual(['primary', 'second']);
-    expect(results[0].schema).toBe(definition.target!.schema);
-    expect(parseTransformXml(results[0].xml).documentElement.namespaceURI).toBe('urn:target');
-    expect(transformOutputs(definition).map(output => output.name)).toEqual(['Invoices', 'Other']);
+    assertEqual(results.map(result => result.id), ['primary', 'second'], true, false);
+    assertEqual(results[0].schema, definition.target!.schema, false, false);
+    assertEqual(parseTransformXml(results[0].xml).documentElement.namespaceURI, 'urn:target', false, false);
+    assertEqual(transformOutputs(definition).map(output => output.name), ['Invoices', 'Other'], true, false);
   });
 
-  it.each([
+  each(it, [
     '<wrong/>',
     '<b:outputs/>',
     '<b:outputs><b:document id="primary"><one/></b:document><b:document id="primary"><two/></b:document></b:outputs>',
@@ -262,10 +263,10 @@ describe('Transform XML mapping', () => {
     const definition = fixtureDefinition();
     definition.outputs = [{ id: 'second', name: 'Other', target: definition.target, mappings: [] }];
     const xml = body.replace(/<([a-z]+:)?([a-z]+)(?=[ />])/, `$& xmlns:b="${OUTPUT_BUNDLE_NAMESPACE}"`);
-    expect(() => readTransformResults(xml, definition)).toThrow();
+    assertThrows(() => readTransformResults(xml, definition), undefined, false);
   });
 
-  it.each(['<broken>', '<!DOCTYPE root [<!ENTITY value "bad">]><root>&value;</root>', 'x'.repeat(MAX_XML_LENGTH + 1)])('rejects malformed, DTD or oversized XML (%#)', xml => {
-    expect(() => parseTransformXml(xml)).toThrow();
+  each(it, ['<broken>', '<!DOCTYPE root [<!ENTITY value "bad">]><root>&value;</root>', 'x'.repeat(MAX_XML_LENGTH + 1)])('rejects malformed, DTD or oversized XML (%#)', xml => {
+    assertThrows(() => parseTransformXml(xml), undefined, false);
   });
 });

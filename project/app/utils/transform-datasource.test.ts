@@ -1,3 +1,5 @@
+import { afterEach, describe, it } from 'node:test';
+import { assertContains, assertEqual, assertPartial, assertRejects , mockFunction} from '~/test/node-test-helpers';
 import { createWorkbench } from '../state/workspace';
 import { datasourceRevision, isXmlDatasource, readApiResponse, schemaRoots, snapshotDatasource } from './transform-datasource';
 import { parseMarkup } from './markup';
@@ -12,25 +14,25 @@ describe('Transform workspace datasources', () => {
     const revision = datasourceRevision(bench);
     const snapshot = await snapshotDatasource(bench);
     bench.entries['schema-sculptor-instance-xml'] = '<orders><number>2</number></orders>';
-    expect(snapshot.xml).toContain('>1<');
-    expect(snapshot.revision).toBe(revision);
-    expect(datasourceRevision(bench)).not.toBe(revision);
+    assertContains(snapshot.xml, '>1<');
+    assertEqual(snapshot.revision, revision, false, false);
+    assertEqual(datasourceRevision(bench), revision, false, true);
   });
 
   it('generates XSD-only samples with an explicitly selected root', async () => {
     const bench = createWorkbench('xml', 'schema', 'Order schema');
     const xsd = '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="order" type="xs:string"/><xs:element name="invoice" type="xs:string"/><xs:element name="abstractRoot" abstract="true"/></xs:schema>';
     bench.entries['schema-sculptor-schema-xml'] = JSON.stringify(parseMarkup(xsd, 'xml'));
-    expect(schemaRoots(xsd)).toEqual(['order', 'invoice']);
-    const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>(async () => ({
+    assertEqual(schemaRoots(xsd), ['order', 'invoice'], true, false);
+    const fetchMock = mockFunction<(...args: Parameters<typeof fetch>) => Promise<Response>>(async () => ({
       ok: true, status: 200, text: async () => '{"xml":"<invoice/>"}',
     } as Response));
     global.fetch = fetchMock;
     const snapshot = await snapshotDatasource(bench, 'invoice');
-    expect(snapshot.rootElement).toBe('invoice');
-    expect(snapshot.xml).toBe('<invoice/>');
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ rootElementName: 'invoice' });
-    expect(bench.entries['schema-sculptor-instance-xml']).toBeUndefined();
+    assertEqual(snapshot.rootElement, 'invoice', false, false);
+    assertEqual(snapshot.xml, '<invoice/>', false, false);
+    assertPartial(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)), { rootElementName: 'invoice' }, false);
+    assertEqual(bench.entries['schema-sculptor-instance-xml'], undefined, false, false);
   });
 
   it('keeps saved XML selectable regardless of the current editor language or original workbench kind', async () => {
@@ -38,13 +40,13 @@ describe('Transform workspace datasources', () => {
       const bench = createWorkbench(kind, kind, kind);
       bench.entries['schema-sculptor-markup-language'] = 'json';
       bench.entries['schema-sculptor-instance-xml'] = '<orders/>';
-      expect(isXmlDatasource(bench)).toBe(true);
-      expect((await snapshotDatasource(bench)).xml).toBe('<orders/>');
+      assertEqual(isXmlDatasource(bench), true, false, false);
+      assertEqual((await snapshotDatasource(bench)).xml, '<orders/>', false, false);
     }
     for (const kind of ['erd', 'transform'] as const) {
       const bench = createWorkbench(kind, kind, kind);
       bench.entries['schema-sculptor-instance-xml'] = '<orders/>';
-      expect(isXmlDatasource(bench)).toBe(false);
+      assertEqual(isXmlDatasource(bench), false, false, false);
     }
   });
 
@@ -53,21 +55,21 @@ describe('Transform workspace datasources', () => {
     bench.entries['schema-sculptor-schema-xml'] = JSON.stringify(parseMarkup(
       '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="order" type="xs:string"/></xs:schema>', 'xml',
     ));
-    expect(isXmlDatasource(bench)).toBe(true);
+    assertEqual(isXmlDatasource(bench), true, false, false);
   });
 
   it('explicitly rejects unsupported sources and empty XSDs', async () => {
-    expect(isXmlDatasource(createWorkbench('json', 'json', 'JSON'))).toBe(false);
-    await expect(snapshotDatasource(createWorkbench('json', 'json', 'JSON'))).rejects.toThrow('XML/XSD');
-    await expect(snapshotDatasource(createWorkbench('xml', 'empty', 'Empty'))).rejects.toThrow('sample XML');
+    assertEqual(isXmlDatasource(createWorkbench('json', 'json', 'JSON')), false, false, false);
+    await assertRejects(snapshotDatasource(createWorkbench('json', 'json', 'JSON')), 'XML/XSD');
+    await assertRejects(snapshotDatasource(createWorkbench('xml', 'empty', 'Empty')), 'sample XML');
   });
 
   it('reports service Problem Details and non-JSON proxy errors', async () => {
-    await expect(readApiResponse({
+    await assertRejects(readApiResponse({
       ok: false, status: 400, text: async () => '{"detail":"Invalid XSD"}',
-    } as Response)).rejects.toThrow('Invalid XSD');
-    await expect(readApiResponse({
+    } as Response), 'Invalid XSD');
+    await assertRejects(readApiResponse({
       ok: false, status: 502, text: async () => '<html>Bad gateway</html>',
-    } as Response)).rejects.toThrow('.NET API');
+    } as Response), '.NET API');
   });
 });

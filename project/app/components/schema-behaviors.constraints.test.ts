@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertEqual } from '~/test/node-test-helpers';
 import { schemaNodeDataToSchema } from './schema-behaviors';
 
 describe('schemaNodeDataToSchema property constraints', () => {
@@ -10,8 +12,8 @@ describe('schemaNodeDataToSchema property constraints', () => {
       maxProperties: 5,
     } as any);
 
-    expect((result as any).minProperties).toBe(1);
-    expect((result as any).maxProperties).toBe(5);
+    assertEqual((result as any).minProperties, 1, false, false);
+    assertEqual((result as any).maxProperties, 5, false, false);
   });
 
   it('omits minProperties/maxProperties when undefined', () => {
@@ -21,7 +23,7 @@ describe('schemaNodeDataToSchema property constraints', () => {
       type: 'object',
     } as any);
 
-    expect((result as any).minProperties).toBeUndefined();
-    expect((result as any).maxProperties).toBeUndefined();
+    assertEqual((result as any).minProperties, undefined, false, false);
+    assertEqual((result as any).maxProperties, undefined, false, false);
   });
 });

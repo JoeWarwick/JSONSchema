@@ -1,14 +1,15 @@
+import { beforeEach, describe, it } from 'node:test';
+import { assertDom, mockFunction } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { SchemaEditorForm } from './schema-editor-form';
 import { TooltipProvider } from './ui/tooltip/tooltip';
 
 // Mock scrollIntoView as it's not implemented in jsdom
-window.HTMLElement.prototype.scrollIntoView = jest.fn();
+window.HTMLElement.prototype.scrollIntoView = mockFunction();
 
 describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
-  const mockOnChange = jest.fn();
+  const mockOnChange = mockFunction();
 
   beforeEach(() => {
     // Clear localStorage before each test to ensure clean state
@@ -31,7 +32,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // Should prioritize 'event' from ref over 'string' type
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
   });
 
   it('correctly labels an array of $ref as Array<Name>', () => {
@@ -45,7 +46,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // Should show Array<Event>
-    expect(screen.getAllByText('1. Array<Event>')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Array<Event>')[0], 'in-document', undefined, false);
   });
 
   it('prioritizes $ref over generic types like string or object', () => {
@@ -56,8 +57,8 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. User')[0]).toBeInTheDocument();
-    expect(screen.getAllByText('2. String')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. User')[0], 'in-document', undefined, false);
+    assertDom(screen.getAllByText('2. String')[0], 'in-document', undefined, false);
   });
 
   it('uses $ref for labeling on hydrated nodes', () => {
@@ -67,7 +68,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
   });
 
   it('filters out "boring" words from the label', () => {
@@ -79,8 +80,8 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // 'item' is in boring set, so it should fallback to 'object' (type)
-    expect(screen.getAllByText('1. Object')[0]).toBeInTheDocument();
-    expect(screen.getAllByText('2. Custom')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Object')[0], 'in-document', undefined, false);
+    assertDom(screen.getAllByText('2. Custom')[0], 'in-document', undefined, false);
   });
 
   it('handles nested arrays correctly (Array<Array<T>>)', () => {
@@ -96,7 +97,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. Array<Array<Event>>')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Array<Array<Event>>')[0], 'in-document', undefined, false);
   });
 
   it('uses Option N fallback when no semantic info is available', () => {
@@ -107,8 +108,8 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. Option 1')[0]).toBeInTheDocument();
-    expect(screen.getAllByText('2. Option 2')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Option 1')[0], 'in-document', undefined, false);
+    assertDom(screen.getAllByText('2. Option 2')[0], 'in-document', undefined, false);
   });
 
   it('renders a REF badge when $ref or $comment is present', () => {
@@ -119,7 +120,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // The label should be there
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
   });
 
   it('handles complex sub-paths in $ref', () => {
@@ -146,7 +147,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
   });
 
   it('handles array with items having name in allOf', () => {
@@ -164,7 +165,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. Array<Event>')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Array<Event>')[0], 'in-document', undefined, false);
   });
 
   it('handles GitHub style variant with ref and enum', () => {
@@ -178,7 +179,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
   });
 
   it('infers expression syntax name for hydrated string pattern variants', () => {
@@ -202,7 +203,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
       ]
     };
     renderForm(schema);
-    expect(screen.getAllByText('2. StringContainingExpressionSyntax')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('2. StringContainingExpressionSyntax')[0], 'in-document', undefined, false);
   });
 
   it('skips host/file noise and searches deeper into allOf', () => {
@@ -218,7 +219,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // Should skip localhost:5173 and schema.json, finding 'Event' in allOf
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
   });
 
   it('extracts name from $comment URL if pointers are generic or missing', () => {
@@ -232,7 +233,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // Should skip schema.json and pick 'Event-type' from comment
-    expect(screen.getAllByText('1. Event-type')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event-type')[0], 'in-document', undefined, false);
   });
 
   it('qualifies duplicate variant names with their type', () => {
@@ -244,7 +245,7 @@ describe('SchemaEditorForm - Polymorphic Variant Labels', () => {
     };
     renderForm(schema);
     // Both variants have same base name; ensure they are qualified with type
-    expect(screen.getAllByText(/1\. Self-hosted-runners\s*<string>/i)[0]).toBeInTheDocument();
-    expect(screen.getAllByText(/2\. Self-hosted-runners\s*<array>/i)[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText(/1\. Self-hosted-runners\s*<string>/i)[0], 'in-document', undefined, false);
+    assertDom(screen.getAllByText(/2\. Self-hosted-runners\s*<array>/i)[0], 'in-document', undefined, false);
   });
 });

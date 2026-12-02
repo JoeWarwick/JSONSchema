@@ -1,38 +1,48 @@
+import { beforeEach, describe, it } from 'node:test';
+import { mock } from 'node:test';
+import { anything, assertCalled, assertCalledTimes, assertCalledWith, assertDom, assertEqual, clearMockCalls, mockFunction, mockMethod } from '~/test/node-test-helpers';
 import React, { useContext } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import '@testing-library/jest-dom';
-import { Workspace } from './workspace';
 import { Menubar } from './ui/menubar/menubar';
 import { WorkbenchContext } from '../state/workbench-context';
 import { contentFingerprint, createWorkbench, parseWorkspace, WORKSPACE_STORAGE_KEY } from '../state/workspace';
 import {
-  chooseLocalFile, downloadWorkbenchCopy, loadLocalLocations, localWorkbenchProvider, storeLocalLocation,
-  supportsLocalSave, type LocalSaveLocation, type WorkbenchSnapshot,
+  type LocalSaveLocation,
+  type WorkbenchSnapshot,
 } from '../utils/workbench-storage';
 
-jest.mock('../utils/workbench-storage', () => ({
-  ...jest.requireActual('../utils/workbench-storage'),
-  supportsLocalSave: jest.fn(),
-  chooseLocalFile: jest.fn(),
-  loadLocalLocations: jest.fn(),
-  storeLocalLocation: jest.fn(),
-  downloadWorkbenchCopy: jest.fn(),
-  localWorkbenchProvider: { write: jest.fn() },
-}));
-jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+const actualStorage = await import('../utils/workbench-storage');
+const supports = mockFunction<typeof actualStorage.supportsLocalSave>();
+const choose = mockFunction<typeof actualStorage.chooseLocalFile>();
+const write = mockFunction<typeof actualStorage.localWorkbenchProvider.write>();
+const load = mockFunction<typeof actualStorage.loadLocalLocations>();
+const store = mockFunction<typeof actualStorage.storeLocalLocation>();
+const downloadCopy = mockFunction<typeof actualStorage.downloadWorkbenchCopy>();
+const localWorkbenchProvider = { ...actualStorage.localWorkbenchProvider, write };
+const toast = { success: mockFunction(), error: mockFunction(), info: mockFunction() };
+
+mock.module(new URL('../utils/workbench-storage.ts', import.meta.url).href, {
+  namedExports: {
+    ...actualStorage,
+    supportsLocalSave: supports,
+    chooseLocalFile: choose,
+    loadLocalLocations: load,
+    storeLocalLocation: store,
+    downloadWorkbenchCopy: downloadCopy,
+    localWorkbenchProvider,
+  },
+});
+mock.module('sonner', { namedExports: { toast } });
+
+const { Workspace } = await import('./workspace');
 
 const location: LocalSaveLocation = {
   provider: 'local', revision: 'old-revision',
   handle: {
     kind: 'file', name: 'One.workbench.json',
-    getFile: jest.fn(), createWritable: jest.fn(),
+    getFile: mockFunction(), createWritable: mockFunction(),
   },
 };
-const supports = jest.mocked(supportsLocalSave);
-const choose = jest.mocked(chooseLocalFile);
-const write = jest.mocked(localWorkbenchProvider.write);
-const load = jest.mocked(loadLocalLocations);
-const store = jest.mocked(storeLocalLocation);
 let storage: Storage;
 
 function TestEditor({ menu }: { menu: React.ReactNode }) {
@@ -46,7 +56,7 @@ function TestEditor({ menu }: { menu: React.ReactNode }) {
 async function menuItem(name: string) {
   fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'File' }), { button: 0 });
   const item = await screen.findByRole('menuitem', { name });
-  await waitFor(() => expect(item).not.toHaveAttribute('data-disabled'));
+  await waitFor(() => assertDom(item, 'attribute', ['data-disabled'], true));
   fireEvent.click(item);
 }
 
@@ -55,9 +65,9 @@ async function setup() {
   localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ version: 1, activeId: 'one', workbenches: [bench] }));
   const view = render(<Workspace renderWorkbench={menu => <TestEditor menu={menu} />} />);
   await screen.findByRole('tab', { name: /One/ });
-  await waitFor(() => expect(load).toHaveBeenCalled());
+  await waitFor(() => assertCalled(load, false));
   fireEvent.change(screen.getByLabelText('Draft'), { target: { value: '{"draft":1}' } });
-  await waitFor(() => expect(savedBench().savedContent).not.toBe(contentFingerprint(savedBench())));
+  await waitFor(() => assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, true));
   return view;
 }
 
@@ -67,57 +77,57 @@ function savedBench() {
 
 describe('local workbench saving', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    clearMockCalls();
     localStorage.clear();
-    supports.mockReturnValue(true);
-    load.mockResolvedValue(new Map());
-    store.mockResolvedValue();
-    choose.mockResolvedValue(location.handle);
-    write.mockResolvedValue(location);
+    supports.mock.mockImplementation(() => true);
+    load.mock.mockImplementation(() => Promise.resolve(new Map()));
+    store.mock.mockImplementation(() => Promise.resolve(undefined));
+    choose.mock.mockImplementation(() => Promise.resolve(location.handle));
+    write.mock.mockImplementation(() => Promise.resolve(location));
   });
 
   it('saves a new destination and subsequent Save writes there without another picker', async () => {
     await setup();
     await menuItem('Save Workbench...');
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByLabelText('Filename')).toHaveValue('One.workbench.json');
+    assertDom(within(dialog).getByLabelText('Filename'), 'value', 'One.workbench.json', false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save File...' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(choose).toHaveBeenCalledTimes(1);
-    expect(store).toHaveBeenCalledWith('one', location);
-    await waitFor(() => expect(savedBench().savedContent).toBe(contentFingerprint(savedBench())));
+    await waitFor(() => assertDom(screen.queryByRole('dialog'), 'in-document', undefined, true));
+    assertCalledTimes(choose, 1, false);
+    assertCalledWith(store, ['one', location], false);
+    await waitFor(() => assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, false));
     fireEvent.change(screen.getByLabelText('Draft'), { target: { value: '{"draft":2}' } });
     await menuItem('Save Workbench...');
-    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
-    expect(choose).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(savedBench().savedContent).toBe(contentFingerprint(savedBench())));
+    await waitFor(() => assertCalledTimes(write, 2, false));
+    assertCalledTimes(choose, 1, false);
+    await waitFor(() => assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, false));
   });
 
   it('restores the remembered destination and Save As selects a new one', async () => {
-    load.mockResolvedValue(new Map([['one', location]]));
+    load.mock.mockImplementation(() => Promise.resolve(new Map([['one', location]])));
     await setup();
     await menuItem('Save Workbench...');
-    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
-    expect(choose).not.toHaveBeenCalled();
+    await waitFor(() => assertCalledTimes(write, 1, false));
+    assertCalled(choose, true);
     await menuItem('Save Workbench As...');
     fireEvent.change(await screen.findByLabelText('Filename'), { target: { value: 'Another' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save File...' }));
-    await waitFor(() => expect(choose).toHaveBeenCalledWith('Another.workbench.json'));
+    await waitFor(() => assertCalledWith(choose, ['Another.workbench.json'], false));
   });
 
   it('does not change the saved baseline or existing destination when the picker is cancelled', async () => {
-    load.mockResolvedValue(new Map([['one', location]]));
-    choose.mockResolvedValueOnce(null);
+    load.mock.mockImplementation(() => Promise.resolve(new Map([['one', location]])));
+    choose.mock.mockImplementationOnce(() => Promise.resolve(null));
     await setup();
     await menuItem('Save Workbench As...');
     fireEvent.click(await screen.findByRole('button', { name: 'Save File...' }));
-    await waitFor(() => expect(choose).toHaveBeenCalled());
-    expect(write).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(savedBench().savedContent).not.toBe(contentFingerprint(savedBench()));
+    await waitFor(() => assertCalled(choose, false));
+    assertCalled(write, true);
+    assertDom(screen.getByRole('dialog'), 'in-document', undefined, false);
+    assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, true);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await menuItem('Save Workbench...');
-    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.anything(), location));
+    await waitFor(() => assertCalledWith(write, [anything(), location], false));
   });
 
   it('shows invalid filenames inline without opening a picker or starting a write', async () => {
@@ -125,87 +135,87 @@ describe('local workbench saving', () => {
     await menuItem('Save Workbench...');
     fireEvent.change(await screen.findByLabelText('Filename'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save File...' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a filename');
+    assertDom(await screen.findByRole('alert'), 'text-content', 'Enter a filename', false);
     fireEvent.change(screen.getByLabelText('Filename'), { target: { value: 'folder/file' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save File...' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('path separators');
-    expect(choose).not.toHaveBeenCalled();
-    expect(write).not.toHaveBeenCalled();
+    assertDom(await screen.findByRole('alert'), 'text-content', 'path separators', false);
+    assertCalled(choose, true);
+    assertCalled(write, true);
   });
 
   it('preserves edits made during a write and keeps Save and Close open for newer changes', async () => {
-    load.mockResolvedValue(new Map([['one', location]]));
+    load.mock.mockImplementation(() => Promise.resolve(new Map([['one', location]])));
     let finish: ((value: LocalSaveLocation) => void) | undefined;
     let snapshot: WorkbenchSnapshot | undefined;
-    write.mockImplementationOnce(value => {
+    write.mock.mockImplementationOnce(value => {
       snapshot = value;
       return new Promise(resolve => { finish = resolve; });
     });
     await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Close One' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save and Close' }));
-    await waitFor(() => expect(write).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: 'Save and Close' })).toBeDisabled();
+    await waitFor(() => assertCalled(write, false));
+    assertDom(screen.getByRole('button', { name: 'Save and Close' }), 'disabled', undefined, false);
     act(() => storage.setItem('schema-sculptor-instance-json', '{"newer":true}'));
     await act(async () => finish?.(location));
-    expect(screen.getByRole('tab', { name: /One/, hidden: true })).toBeInTheDocument();
-    await waitFor(() => expect(savedBench().savedContent).toBe(snapshot?.fingerprint));
-    expect(savedBench().savedContent).not.toBe(contentFingerprint(savedBench()));
-    expect(JSON.parse(snapshot!.text).workbench.entries['schema-sculptor-instance-json']).toBe('{"draft":1}');
-    expect(screen.getByRole('dialog')).toHaveTextContent('changes that have not been saved');
+    assertDom(screen.getByRole('tab', { name: /One/, hidden: true }), 'in-document', undefined, false);
+    await waitFor(() => assertEqual(savedBench().savedContent, snapshot?.fingerprint, false, false));
+    assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, true);
+    assertEqual(JSON.parse(snapshot!.text).workbench.entries['schema-sculptor-instance-json'], '{"draft":1}', false, false);
+    assertDom(screen.getByRole('dialog'), 'text-content', 'changes that have not been saved', false);
   });
 
   it('waits for the file write before closing and prevents duplicate close/save actions', async () => {
-    load.mockResolvedValue(new Map([['one', location]]));
+    load.mock.mockImplementation(() => Promise.resolve(new Map([['one', location]])));
     let finish: ((value: LocalSaveLocation) => void) | undefined;
-    write.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    write.mock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Close One' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save and Close' }));
-    expect(screen.getByRole('tab', { name: /One/, hidden: true })).toBeInTheDocument();
+    assertDom(screen.getByRole('tab', { name: /One/, hidden: true }), 'in-document', undefined, false);
     fireEvent.click(screen.getByRole('button', { name: 'Save and Close' }));
-    expect(write).toHaveBeenCalledTimes(1);
+    assertCalledTimes(write, 1, false);
     await act(async () => finish?.(location));
-    await waitFor(() => expect(screen.queryByRole('tab')).not.toBeInTheDocument());
-    expect(store).toHaveBeenCalledWith('one', null);
+    await waitFor(() => assertDom(screen.queryByRole('tab'), 'in-document', undefined, true));
+    assertCalledWith(store, ['one', null], false);
   });
 
   it('keeps dirty content and the dialog open on failed writes', async () => {
-    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
-    write.mockRejectedValueOnce(new Error('Disk full'));
+    const log = mockMethod(console, 'error').mock.mockImplementation(() => {});
+    write.mock.mockImplementationOnce(() => Promise.reject(new Error('Disk full')));
     await setup();
     await menuItem('Save Workbench...');
     fireEvent.click(await screen.findByRole('button', { name: 'Save File...' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Disk full');
-    expect(savedBench().savedContent).not.toBe(contentFingerprint(savedBench()));
-    expect(store).not.toHaveBeenCalled();
-    log.mockRestore();
+    assertDom(await screen.findByRole('alert'), 'text-content', 'Disk full', false);
+    assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, true);
+    assertCalled(store, true);
+    log.mock.restore();
   });
 
   it('does not report failed saves when only remembering the successful destination fails', async () => {
-    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
-    store.mockRejectedValueOnce(new Error('IndexedDB quota exceeded'));
+    const log = mockMethod(console, 'error').mock.mockImplementation(() => {});
+    store.mock.mockImplementationOnce(() => Promise.reject(new Error('IndexedDB quota exceeded')));
     await setup();
     await menuItem('Save Workbench...');
     fireEvent.click(await screen.findByRole('button', { name: 'Save File...' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('file was saved');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(savedBench().savedContent).toBe(contentFingerprint(savedBench())));
-    log.mockRestore();
+    assertDom(await screen.findByRole('alert'), 'text-content', 'file was saved', false);
+    assertDom(screen.queryByRole('dialog'), 'in-document', undefined, true);
+    await waitFor(() => assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, false));
+    log.mock.restore();
   });
 
   it('keeps downloaded copies distinct from confirmed saves and does not close on download', async () => {
     await setup();
-    supports.mockReturnValue(false);
+    supports.mock.mockImplementation(() => false);
     fireEvent.click(screen.getByRole('button', { name: 'Close One' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save and Close' }));
-    expect(await screen.findByText(/cannot write directly/)).toBeInTheDocument();
+    assertDom(await screen.findByText(/cannot write directly/), 'in-document', undefined, false);
     fireEvent.click(screen.getByRole('button', { name: 'Download Copy' }));
-    expect(downloadWorkbenchCopy).toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Download requested, not confirmed');
-    expect(savedBench().savedContent).not.toBe(contentFingerprint(savedBench()));
-    expect(write).not.toHaveBeenCalled();
+    assertCalled(downloadCopy, false);
+    assertDom(screen.getByRole('status'), 'text-content', 'Download requested, not confirmed', false);
+    assertEqual(savedBench().savedContent, contentFingerprint(savedBench()), false, true);
+    assertCalled(write, true);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('button', { name: 'Discard' })).toBeInTheDocument();
+    assertDom(await screen.findByRole('button', { name: 'Discard' }), 'in-document', undefined, false);
   });
 });

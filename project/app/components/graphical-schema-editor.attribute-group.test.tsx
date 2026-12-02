@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertComparison, assertDom } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { parseMarkup } from '../utils/markup';
 import { expandAllGraphNodes } from './test-fixtures/expand-all-nodes';
@@ -19,9 +20,9 @@ describe('GraphicalSchemaEditor - xs:attributeGroup', () => {
     render(<GraphicalSchemaEditor schema={parsed as any} schemaLanguage="xml" />);
     await expandAllGraphNodes();
 
-    expect(await screen.findByText('default-specifier')).toBeInTheDocument();
-    expect(await screen.findByText('default-value')).toBeInTheDocument();
-    expect(await screen.findByText('default-kind')).toBeInTheDocument();
+    assertDom(await screen.findByText('default-specifier'), 'in-document', undefined, false);
+    assertDom(await screen.findByText('default-value'), 'in-document', undefined, false);
+    assertDom(await screen.findByText('default-kind'), 'in-document', undefined, false);
   });
 
   it('expands a nested xs:attributeGroup ref inside a complexType as read-only attribute nodes', async () => {
@@ -43,13 +44,13 @@ describe('GraphicalSchemaEditor - xs:attributeGroup', () => {
     await expandAllGraphNodes();
 
     // fieldType's own attribute renders normally.
-    expect((await screen.findAllByText('name')).length).toBeGreaterThan(0);
+    assertComparison((await screen.findAllByText('name')).length, 0, '>', false);
 
     // The referenced attributeGroup's attributes are pulled into the graph...
-    expect((await screen.findAllByText('default-value')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('cstype-name')).length).toBeGreaterThan(0);
+    assertComparison((await screen.findAllByText('default-value')).length, 0, '>', false);
+    assertComparison((await screen.findAllByText('cstype-name')).length, 0, '>', false);
 
     // ...and each is flagged as a read-only reference (Ref badge).
-    expect((await screen.findAllByText('Ref')).length).toBeGreaterThan(0);
+    assertComparison((await screen.findAllByText('Ref')).length, 0, '>', false);
   });
 });

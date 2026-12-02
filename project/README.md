@@ -19,7 +19,7 @@ provides an instance editor form and an instance plain json editor.
   contains keys at the editor path.
 - Rehydration and persistence: edits made to the resolved/editor view are
   rehydrated into the canonical `source` for persistence.
-- Tests and automation: Jest unit tests and Playwright e2e tests are provided to
+- Tests and automation: Node.js `node:test` unit tests and Playwright e2e tests
   validate behavior and integrations.
 
 ### Accounts
@@ -380,7 +380,7 @@ non-adjacent fields.
   `PersonType`. Regression coverage checks declaration edits and removal survive
   XML serialization.
 - Schema compilation and walking avoid per-node console tracing: large XSDs can
-  generate enough output to stall the VS Code Jest runner and cause timeouts.
+  generate enough output to stall the VS Code test runner and cause timeouts.
   Regression tests check that normal traversal stays quiet; warnings and errors
   remain available.
 
@@ -393,4 +393,10 @@ Run tests with:
 
 ```bash
 npm test
+```
+
+To run a single test file:
+
+```bash
+npm test -- app/utils/validation.test.ts
 ```

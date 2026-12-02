@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertContains, assertEqual, assertProperty } from '~/test/node-test-helpers';
 /**
  * Test for handleUpdateValue wrapper unwrapping logic
  * This tests if handleUpdateValue correctly unwraps wrapped values before passing to updateFn
@@ -53,16 +55,16 @@ describe('handleUpdateValue wrapper unwrapping', () => {
     const result = updateFn(target[lastKey]); // Should pass unwrapped {homeEmail: ..., firstName: ...}
     
     // updateFn should have received the person object
-    expect(result).toHaveProperty('workEmail');
-    expect(result).not.toHaveProperty('homeEmail');
-    expect(result).toHaveProperty('firstName');
+    assertProperty(result, 'workEmail', undefined, false, false);
+    assertProperty(result, 'homeEmail', undefined, true, false);
+    assertProperty(result, 'firstName', undefined, false, false);
     
     // After assignment, updated should still be wrapped
     target[lastKey] = result;
     
-    expect(updated).toHaveProperty('person');
-    expect(updated.person).toHaveProperty('workEmail');
-    expect(updated.person).not.toHaveProperty('homeEmail');
+    assertProperty(updated, 'person', undefined, false, false);
+    assertProperty(updated.person, 'workEmail', undefined, false, false);
+    assertProperty(updated.person, 'homeEmail', undefined, true, false);
   });
 
   it('should detect if updateFn receives wrapped value (bug indicator)', () => {
@@ -86,9 +88,9 @@ describe('handleUpdateValue wrapper unwrapping', () => {
     updateFn(person);
     
     // updateFn should have received the person object, not the wrapper
-    expect(receivedValue).toEqual(person);
-    expect(receivedValue).not.toEqual(wrappedValue);
-    expect(Object.keys(receivedValue)).toContain('homeEmail');
-    expect(Object.keys(receivedValue)).not.toContain('person');
+    assertEqual(receivedValue, person, true, false);
+    assertEqual(receivedValue, wrappedValue, true, true);
+    assertContains(Object.keys(receivedValue), 'homeEmail');
+    assertContains(Object.keys(receivedValue), 'person', true);
   });
 });

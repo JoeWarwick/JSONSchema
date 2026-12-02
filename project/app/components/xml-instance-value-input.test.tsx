@@ -1,52 +1,50 @@
+import { describe, it } from 'node:test';
+import { assertCalledWith, assertDom, mockFunction, stringMatching } from '~/test/node-test-helpers';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { renderSimpleValueInput } from './xml-instance-value-input';
 
 describe('renderSimpleValueInput schema widgets', () => {
   it('uses the HTML editor for HTML fields', () => {
-    render(renderSimpleValueInput('html', 'text', '<p>Copy</p>', jest.fn()));
+    render(renderSimpleValueInput('html', 'text', '<p>Copy</p>', mockFunction()));
 
-    expect(screen.getByRole('textbox', { name: 'HTML content' })).toHaveAttribute(
-      'aria-placeholder',
-      '<!-- Enter HTML here -->',
-    );
+    assertDom(screen.getByRole('textbox', { name: 'HTML content' }), 'attribute', ['aria-placeholder', '<!-- Enter HTML here -->'], false);
   });
 
   it('edits HTML in the WYSIWYG surface and emits controlled content immediately', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const { rerender } = render(renderSimpleValueInput('html', 'text', '<p>Copy</p>', onChange));
     const editor = screen.getByRole('textbox', { name: 'HTML content' });
 
-    await waitFor(() => expect(editor).toHaveTextContent('Copy'));
+    await waitFor(() => assertDom(editor, 'text-content', 'Copy', false));
     editor.innerHTML = '<p>Updated</p>';
     fireEvent.input(editor);
 
-    expect(onChange).toHaveBeenLastCalledWith('<p>Updated</p>');
+    assertCalledWith(onChange, ['<p>Updated</p>'], false, -1);
     rerender(renderSimpleValueInput('html', 'text', '', onChange));
-    await waitFor(() => expect(editor).toBeEmptyDOMElement());
+    await waitFor(() => assertDom(editor, 'empty', undefined, false));
   });
 
   it('uses a URL input for annotated URL fields', () => {
-    render(renderSimpleValueInput('url', 'text', 'https://example.test', jest.fn()));
+    render(renderSimpleValueInput('url', 'text', 'https://example.test', mockFunction()));
 
-    expect(screen.getByDisplayValue('https://example.test')).toHaveAttribute('type', 'url');
+    assertDom(screen.getByDisplayValue('https://example.test'), 'attribute', ['type', 'url'], false);
   });
 
   it('validates URL widget values against the HTTP(S) pattern', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(renderSimpleValueInput('url', 'text', 'not a URL', onChange));
     const input = screen.getByDisplayValue('not a URL');
 
-    expect(input).toHaveAttribute('pattern', 'https?://[^\\s]+');
-    expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('alert')).toHaveTextContent('valid HTTP or HTTPS URL');
+    assertDom(input, 'attribute', ['pattern', 'https?://[^\\s]+'], false);
+    assertDom(input, 'attribute', ['aria-invalid', 'true'], false);
+    assertDom(screen.getByRole('alert'), 'text-content', 'valid HTTP or HTTPS URL', false);
 
     fireEvent.change(input, { target: { value: 'https://example.test/page' } });
-    expect(onChange).toHaveBeenCalledWith('https://example.test/page');
+    assertCalledWith(onChange, ['https://example.test/page'], false);
   });
 
   it('accepts supported image files as data URLs', async () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(renderSimpleValueInput('image', 'text', '', onChange));
     const file = new File([new Uint8Array([1, 2, 3])], 'cover.png', { type: 'image/png' });
 
@@ -54,6 +52,6 @@ describe('renderSimpleValueInput schema widgets', () => {
       target: { files: [file] },
     });
 
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png;base64,/)));
+    await waitFor(() => assertCalledWith(onChange, [stringMatching(/^data:image\/png;base64,/)], false));
   });
 });

@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertCalledWith, assertDom, assertEqual, mockFunction, objectContaining } from '~/test/node-test-helpers';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { NodePropertyEditor } from './NodePropertyEditor';
 
 describe('NodePropertyEditor additionalProperties mode', () => {
@@ -23,7 +24,7 @@ describe('NodePropertyEditor additionalProperties mode', () => {
       />
     );
 
-    expect(screen.getByRole('combobox', { name: 'additionalProperties' })).toHaveValue('schema');
+    assertDom(screen.getByRole('combobox', { name: 'additionalProperties' }), 'value', 'schema', false);
   });
 
   it('defaults to false mode for synthetic additionalProperties nodes without explicit value', () => {
@@ -38,7 +39,7 @@ describe('NodePropertyEditor additionalProperties mode', () => {
       />
     );
 
-    expect(screen.getByRole('combobox', { name: 'additionalProperties' })).toHaveValue('false');
+    assertDom(screen.getByRole('combobox', { name: 'additionalProperties' }), 'value', 'false', false);
   });
 
   it('uses schema mode for synthetic additionalProperties nodes with explicit schema object', () => {
@@ -54,7 +55,7 @@ describe('NodePropertyEditor additionalProperties mode', () => {
       />
     );
 
-    expect(screen.getByRole('combobox', { name: 'additionalProperties' })).toHaveValue('schema');
+    assertDom(screen.getByRole('combobox', { name: 'additionalProperties' }), 'value', 'schema', false);
   });
 
   it('defaults to schema mode for variant object nodes with variantSchema.additionalProperties object', () => {
@@ -72,11 +73,11 @@ describe('NodePropertyEditor additionalProperties mode', () => {
       />
     );
 
-    expect(screen.getByRole('combobox', { name: 'additionalProperties' })).toHaveValue('schema');
+    assertDom(screen.getByRole('combobox', { name: 'additionalProperties' }), 'value', 'schema', false);
   });
 
   it('emits false, true and schema values from the 3-way selector', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(
       <NodePropertyEditor
         node={makeNode({
@@ -93,13 +94,13 @@ describe('NodePropertyEditor additionalProperties mode', () => {
     fireEvent.change(modeSelect, { target: { value: 'true' } });
     fireEvent.change(modeSelect, { target: { value: 'schema' } });
 
-    expect(onChange).toHaveBeenNthCalledWith(1, expect.objectContaining({ additionalProperties: false }));
-    expect(onChange).toHaveBeenNthCalledWith(2, expect.objectContaining({ additionalProperties: true }));
-    expect(onChange).toHaveBeenNthCalledWith(3, expect.objectContaining({ additionalProperties: { type: 'string' } }));
+    assertCalledWith(onChange, [objectContaining({ additionalProperties: false })], false, 1 - 1);
+    assertCalledWith(onChange, [objectContaining({ additionalProperties: true })], false, 2 - 1);
+    assertCalledWith(onChange, [objectContaining({ additionalProperties: { type: 'string' } })], false, 3 - 1);
   });
 
   it('restores remembered non-default schema when Schema is reselected', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(
       <NodePropertyEditor
         node={makeNode({
@@ -115,8 +116,8 @@ describe('NodePropertyEditor additionalProperties mode', () => {
     fireEvent.change(modeSelect, { target: { value: 'false' } });
     fireEvent.change(modeSelect, { target: { value: 'schema' } });
 
-    expect(onChange).toHaveBeenNthCalledWith(1, expect.objectContaining({ additionalProperties: false }));
-    expect(onChange).toHaveBeenNthCalledWith(2, expect.objectContaining({ additionalProperties: { type: 'string' } }));
+    assertCalledWith(onChange, [objectContaining({ additionalProperties: false })], false, 1 - 1);
+    assertCalledWith(onChange, [objectContaining({ additionalProperties: { type: 'string' } })], false, 2 - 1);
   });
 });
 
@@ -139,8 +140,8 @@ describe('NodePropertyEditor min/max properties facets', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: '+ Min Properties' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '+ Max Properties' })).toBeInTheDocument();
+    assertDom(screen.getByRole('button', { name: '+ Min Properties' }), 'in-document', undefined, false);
+    assertDom(screen.getByRole('button', { name: '+ Max Properties' }), 'in-document', undefined, false);
 
     unmount();
     render(
@@ -153,12 +154,12 @@ describe('NodePropertyEditor min/max properties facets', () => {
       />
     );
 
-    expect(screen.queryByRole('button', { name: '+ Min Properties' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '+ Max Properties' })).toBeNull();
+    assertEqual(screen.queryByRole('button', { name: '+ Min Properties' }), null, false, false);
+    assertEqual(screen.queryByRole('button', { name: '+ Max Properties' }), null, false, false);
   });
 
   it('emits minProperties and maxProperties when facet actions are used', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(
       <NodePropertyEditor
         node={makeNode({
@@ -172,12 +173,12 @@ describe('NodePropertyEditor min/max properties facets', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Min Properties' }));
     fireEvent.click(screen.getByRole('button', { name: '+ Max Properties' }));
 
-    expect(onChange).toHaveBeenNthCalledWith(1, expect.objectContaining({ minProperties: 0 }));
-    expect(onChange).toHaveBeenNthCalledWith(2, expect.objectContaining({ maxProperties: 0 }));
+    assertCalledWith(onChange, [objectContaining({ minProperties: 0 })], false, 1 - 1);
+    assertCalledWith(onChange, [objectContaining({ maxProperties: 0 })], false, 2 - 1);
   });
 
   it('refreshes maxProperties input when selected node data updates with same id', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const { rerender } = render(
       <NodePropertyEditor
         node={makeNode({
@@ -189,7 +190,7 @@ describe('NodePropertyEditor min/max properties facets', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: '+ Max Properties' })).toBeInTheDocument();
+    assertDom(screen.getByRole('button', { name: '+ Max Properties' }), 'in-document', undefined, false);
 
     rerender(
       <NodePropertyEditor
@@ -203,14 +204,14 @@ describe('NodePropertyEditor min/max properties facets', () => {
       />
     );
 
-    expect(screen.getByRole('spinbutton', { name: 'Max Properties' })).toHaveValue(1);
+    assertDom(screen.getByRole('spinbutton', { name: 'Max Properties' }), 'value', 1, false);
   });
 
   it('can transition from no node to a selected node without error', () => {
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     const { rerender } = render(<NodePropertyEditor node={null} onChange={onChange} />);
 
-    expect(screen.getByText('Select a node to edit its properties.')).toBeInTheDocument();
+    assertDom(screen.getByText('Select a node to edit its properties.'), 'in-document', undefined, false);
 
     rerender(
       <NodePropertyEditor
@@ -222,6 +223,6 @@ describe('NodePropertyEditor min/max properties facets', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: '+ Min Properties' })).toBeInTheDocument();
+    assertDom(screen.getByRole('button', { name: '+ Min Properties' }), 'in-document', undefined, false);
   });
 });

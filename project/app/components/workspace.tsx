@@ -391,7 +391,7 @@ export function Workspace({ renderWorkbench }: { renderWorkbench: (fileMenu: Rea
                 tabs.current.get(nextId)?.focus();
               }}>
               <span className={styles.kind}>{bench.kind.toUpperCase()}</span>
-              {bench.name}{dirty && <span aria-label={t('workspace.modified')}> *</span>}
+                {' '}{bench.name}{dirty && <span aria-label={t('workspace.modified')}> *</span>}
             </button>
             <button className={styles.close} aria-label={t('workspace.closeNamed', { name: bench.name })}
               disabled={!locationsReady || savingId === bench.id}

@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { rehydrateSchema } from "~/utils/schema-resolver";
 
 describe('schema-resolver __from metadata syncing', () => {
@@ -52,13 +54,13 @@ describe('schema-resolver __from metadata syncing', () => {
     const rehydrated = rehydrateSchema(original, edited) as any;
 
     // The edit should be synced back to the definition
-    expect(rehydrated.$defs).toBeTruthy();
-    expect(rehydrated.$defs.address).toBeTruthy();
-    expect(rehydrated.$defs.address.properties.street).toBeTruthy();
-    expect(rehydrated.$defs.address.properties.street.maxLength).toBe(100);
+    assertBoolean(rehydrated.$defs, true, false);
+    assertBoolean(rehydrated.$defs.address, true, false);
+    assertBoolean(rehydrated.$defs.address.properties.street, true, false);
+    assertEqual(rehydrated.$defs.address.properties.street.maxLength, 100, false, false);
 
     // __from should be cleaned up
-    expect((rehydrated.$defs.address.properties.street as any).__from).toBeUndefined();
+    assertEqual((rehydrated.$defs.address.properties.street as any).__from, undefined, false, false);
   });
 
   test('__from metadata takes precedence over heuristic matching when present', () => {
@@ -100,9 +102,9 @@ describe('schema-resolver __from metadata syncing', () => {
     const rehydrated = rehydrateSchema(original, edited) as any;
 
     // Should sync to address (per __from), not location (heuristic)
-    expect(rehydrated.$defs.address.properties.street.minLength).toBe(5);
+    assertEqual(rehydrated.$defs.address.properties.street.minLength, 5, false, false);
     // location should remain unchanged
-    expect((rehydrated.$defs.location.properties.street as any).minLength).toBeUndefined();
+    assertEqual((rehydrated.$defs.location.properties.street as any).minLength, undefined, false, false);
   });
 
   test('handles properties without __from using fallback heuristic matching', () => {
@@ -139,7 +141,7 @@ describe('schema-resolver __from metadata syncing', () => {
     const rehydrated = rehydrateSchema(original, edited) as any;
 
     // Should sync via name matching
-    expect(rehydrated.$defs.address.properties.street.minLength).toBe(3);
+    assertEqual(rehydrated.$defs.address.properties.street.minLength, 3, false, false);
   });
 
   test('__from cleanup removes metadata from all levels', () => {
@@ -187,14 +189,14 @@ describe('schema-resolver __from metadata syncing', () => {
     const rehydrated = rehydrateSchema(original, edited) as any;
 
     // All __from markers should be cleaned up
-    expect((rehydrated.$defs.address as any).__from).toBeUndefined();
-    expect((rehydrated.$defs.address.properties.street as any).__from).toBeUndefined();
-    expect((rehydrated.$defs.address.properties.nested as any).__from).toBeUndefined();
-    expect((rehydrated.$defs.address.properties.nested.properties.deep as any).__from).toBeUndefined();
+    assertEqual((rehydrated.$defs.address as any).__from, undefined, false, false);
+    assertEqual((rehydrated.$defs.address.properties.street as any).__from, undefined, false, false);
+    assertEqual((rehydrated.$defs.address.properties.nested as any).__from, undefined, false, false);
+    assertEqual((rehydrated.$defs.address.properties.nested.properties.deep as any).__from, undefined, false, false);
 
     // Root properties should also be clean
     const rootProps = rehydrated.properties || {};
-    expect((rootProps.homeAddress as any).__from).toBeUndefined();
+    assertEqual((rootProps.homeAddress as any).__from, undefined, false, false);
   });
 
   test('invalid __from references fall back to heuristic matching', () => {
@@ -229,7 +231,7 @@ describe('schema-resolver __from metadata syncing', () => {
     const rehydrated = rehydrateSchema(original, edited) as any;
 
     // Should fall back to heuristic name matching (address -> defs.address) and still sync
-    expect(rehydrated.$defs.address.properties.street.minLength).toBe(2);
+    assertEqual(rehydrated.$defs.address.properties.street.minLength, 2, false, false);
   });
 
   test('mixed properties with and without __from sync correctly', () => {
@@ -278,7 +280,7 @@ describe('schema-resolver __from metadata syncing', () => {
     const rehydrated = rehydrateSchema(original, edited) as any;
 
     // Both should sync correctly - first via __from, second via name matching
-    expect(rehydrated.$defs.address.properties.street.maxLength).toBe(100);
-    expect(rehydrated.$defs.person.properties.name.minLength).toBe(1);
+    assertEqual(rehydrated.$defs.address.properties.street.maxLength, 100, false, false);
+    assertEqual(rehydrated.$defs.person.properties.name.minLength, 1, false, false);
   });
 });

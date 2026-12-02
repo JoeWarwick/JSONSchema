@@ -1,8 +1,9 @@
+import { describe, it } from 'node:test';
+import { assertComparison, assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { parseMarkup } from '../utils/markup';
 import { expandNodeByDataId } from './test-fixtures/expand-all-nodes';
@@ -27,8 +28,8 @@ describe('GraphicalSchemaEditor - removing xs:attribute default on a real large 
     );
   }
 
-  it('removes the default value from modelType.namespace without hanging', async () => {
-    const xsdPath = path.join(__dirname, '..', '..', 'public', 'schemas', 'EigerModelType.xsd');
+  it('removes the default value from modelType.namespace without hanging', { timeout: 15000 }, async () => {
+    const xsdPath = path.join(process.cwd(), 'public', 'schemas', 'EigerModelType.xsd');
     const xsd = fs.readFileSync(xsdPath, 'utf-8');
     const parsed = parseMarkup(xsd, 'xml');
 
@@ -40,7 +41,7 @@ describe('GraphicalSchemaEditor - removing xs:attribute default on a real large 
     await expandNodeByDataId('1.complexType_0');
 
     const namespaceLabels = await screen.findAllByText('namespace');
-    expect(namespaceLabels.length).toBeGreaterThan(0);
+    assertComparison(namespaceLabels.length, 0, '>', false);
 
     // Click each occurrence until we find one whose Attribute Editor shows a default value
     // (the top-level `modelType` definition's own copy, not a bare-attribute duplicate elsewhere).
@@ -49,7 +50,7 @@ describe('GraphicalSchemaEditor - removing xs:attribute default on a real large 
       fireEvent.click(label);
       // eslint-disable-next-line no-await-in-loop
       const editorHeading = await screen.findByText('Attribute Editor');
-      expect(editorHeading).toBeInTheDocument();
+      assertDom(editorHeading, 'in-document', undefined, false);
       const removeBtn = screen.queryByLabelText('Remove Default Value');
       if (removeBtn) {
         foundEditableWithDefault = true;
@@ -62,24 +63,22 @@ describe('GraphicalSchemaEditor - removing xs:attribute default on a real large 
         fireEvent.click(removeBtn);
         // eslint-disable-next-line no-await-in-loop
         await waitFor(() => {
-          expect(screen.queryByLabelText('Attribute Default Value')).not.toBeInTheDocument();
+          assertDom(screen.queryByLabelText('Attribute Default Value'), 'in-document', undefined, true);
         });
         break;
       }
     }
 
-    expect(foundEditableWithDefault).toBe(true);
+    assertEqual(foundEditableWithDefault, true, false, false);
 
     // Confirm the write-back actually happened: no `xs:attribute` named "namespace" with
     // `type="namespaceType"` should still carry a `default` in the mutated schema.
     await waitFor(() => {
-      const raw = JSON.stringify(latestSchema);
-      // crude sanity check: the specific default value should be gone from at least one spot
       const modelType = (latestSchema as any)?.['xs:schema']?.['xs:complexType']?.find(
         (ct: any) => ct?.['@attributes']?.name === 'modelType'
       );
       const namespaceAttr = modelType?.['xs:attribute']?.find((a: any) => a?.['@attributes']?.name === 'namespace');
-      expect(namespaceAttr?.['@attributes']?.default).toBeUndefined();
+      assertEqual(namespaceAttr?.['@attributes']?.default, undefined, false, false);
     });
-  }, 15000);
+  });
 });

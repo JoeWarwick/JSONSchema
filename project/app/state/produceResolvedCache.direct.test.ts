@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { getEditorSchema } from "~/state/schemaReducer";
 
 describe('produceResolvedCache direct case', () => {
@@ -38,18 +40,18 @@ describe('produceResolvedCache direct case', () => {
 
     const state: any = { source, resolvedCache: resolved, derefInProgress: false, sourceIsObject: true };
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
-    expect(editor.type).toBe('object');
-    expect(editor.properties).toBeTruthy();
+    assertBoolean(editor, true, false);
+    assertEqual(editor.type, 'object', false, false);
+    assertBoolean(editor.properties, true, false);
     // order should be an inlined object (not just a $ref placeholder)
     // while retaining provenance for rehydration/import tracking.
-    expect(editor.properties.order.$ref).toBe('#/$defs/order');
-    expect(editor.properties.order.type).toBe('object');
-    expect(editor.properties.order.__from).toBe('#/$defs/order');
-    expect(editor.properties.order.properties).toBeTruthy();
+    assertEqual(editor.properties.order.$ref, '#/$defs/order', false, false);
+    assertEqual(editor.properties.order.type, 'object', false, false);
+    assertEqual(editor.properties.order.__from, '#/$defs/order', false, false);
+    assertBoolean(editor.properties.order.properties, true, false);
     // nested price.minimum preserved
-    expect(editor.properties.order.properties.items.items.properties.price.minimum).toBe(0);
+    assertEqual(editor.properties.order.properties.items.items.properties.price.minimum, 0, false, false);
     // top-level $defs must not be present on editor view
-    expect(editor.$defs).toBeUndefined();
+    assertEqual(editor.$defs, undefined, false, false);
   });
 });

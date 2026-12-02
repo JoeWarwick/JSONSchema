@@ -1,14 +1,16 @@
+import { describe, test } from 'node:test';
+import { arrayContaining, assertBoolean, assertContains, assertEqual, assertPartial } from '~/test/node-test-helpers';
 import * as fs from 'fs';
 import * as path from 'path';
 import { detectMarkupLanguageFromPath, parseMarkup, serializeMarkup } from './markup';
 
 describe('markup', () => {
   test('detects markup language from file path', () => {
-    expect(detectMarkupLanguageFromPath('schema.yaml')).toBe('yaml');
-    expect(detectMarkupLanguageFromPath('schema.yml')).toBe('yaml');
-    expect(detectMarkupLanguageFromPath('schema.xml')).toBe('xml');
-    expect(detectMarkupLanguageFromPath('schema.json')).toBe('json');
-    expect(detectMarkupLanguageFromPath('schema')).toBe('json');
+    assertEqual(detectMarkupLanguageFromPath('schema.yaml'), 'yaml', false, false);
+    assertEqual(detectMarkupLanguageFromPath('schema.yml'), 'yaml', false, false);
+    assertEqual(detectMarkupLanguageFromPath('schema.xml'), 'xml', false, false);
+    assertEqual(detectMarkupLanguageFromPath('schema.json'), 'json', false, false);
+    assertEqual(detectMarkupLanguageFromPath('schema'), 'json', false, false);
   });
 
   test('parses YAML into plain JS values', () => {
@@ -19,19 +21,19 @@ items:
   - two
 `, 'yaml') as Record<string, unknown>;
 
-    expect(parsed).toEqual({
+    assertEqual(parsed, {
       name: 'Example',
       enabled: true,
       items: ['one', 'two'],
-    });
+    }, true, false);
   });
 
   test('serializes plain JS values to YAML', () => {
     const yaml = serializeMarkup({ name: 'Example', count: 2, enabled: false }, 'yaml');
 
-    expect(yaml).toContain('name: Example');
-    expect(yaml).toContain('count: 2');
-    expect(yaml).toContain('enabled: false');
+    assertContains(yaml, 'name: Example');
+    assertContains(yaml, 'count: 2');
+    assertContains(yaml, 'enabled: false');
   });
 
   test('parses namespaced XML Schema into a plain object tree and round-trips it', () => {
@@ -41,28 +43,26 @@ items:
     const parsed = parseMarkup(xml, 'xml') as Record<string, any>;
     const root = parsed['xs:schema'];
 
-    expect(root).toBeTruthy();
-    expect(root['@attributes']).toMatchObject({
+    assertBoolean(root, true, false);
+    assertPartial(root['@attributes'], {
       xmlns: 'http://schemas.datacontract.org/2004/07/RPFabric.Core.Data',
       'xmlns:xs': 'http://www.w3.org/2001/XMLSchema',
       targetNamespace: 'http://schemas.datacontract.org/2004/07/RPFabric.Core.Data',
       elementFormDefault: 'qualified',
       attributeFormDefault: 'unqualified',
-    });
-    expect(Array.isArray(root['xs:element'])).toBe(true);
-    expect((root['xs:element'] as any[]).map(entry => entry['@attributes']?.name)).toEqual(
-      expect.arrayContaining(['UpgradeStep', 'ModelType', 'Transformations', 'Field', 'Enum'])
-    );
+    }, false);
+    assertEqual(Array.isArray(root['xs:element']), true, false, false);
+    assertEqual((root['xs:element'] as any[]).map(entry => entry['@attributes']?.name), arrayContaining(['UpgradeStep', 'ModelType', 'Transformations', 'Field', 'Enum']), true, false);
 
     const serialized = serializeMarkup(parsed, 'xml');
-    expect(serialized).toContain('<xs:schema');
-    expect(serialized).toContain('targetNamespace="http://schemas.datacontract.org/2004/07/RPFabric.Core.Data"');
-    expect(serialized).toContain('xmlns:xs="http://www.w3.org/2001/XMLSchema"');
+    assertContains(serialized, '<xs:schema');
+    assertContains(serialized, 'targetNamespace="http://schemas.datacontract.org/2004/07/RPFabric.Core.Data"');
+    assertContains(serialized, 'xmlns:xs="http://www.w3.org/2001/XMLSchema"');
 
     const reparsed = parseMarkup(serialized, 'xml') as Record<string, any>;
-    expect(reparsed['xs:schema']['@attributes']).toMatchObject({
+    assertPartial(reparsed['xs:schema']['@attributes'], {
       targetNamespace: 'http://schemas.datacontract.org/2004/07/RPFabric.Core.Data',
       'xmlns:xs': 'http://www.w3.org/2001/XMLSchema',
-    });
+    }, false);
   });
 });

@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertBoolean, assertContains, assertDom } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { SchemaEditorForm } from '../schema-editor-form';
 import { TooltipProvider } from '../ui/tooltip/tooltip';
 
@@ -25,25 +26,25 @@ describe('SchemaEditorForm - patternProperties editor', () => {
 
     // The pattern key input should be present
     const keyInput = await screen.findByLabelText('pattern-key-^job_');
-    expect(keyInput).toBeInTheDocument();
+    assertDom(keyInput, 'in-document', undefined, false);
 
     // Enter invalid regex
     fireEvent.change(keyInput, { target: { value: '(' } });
     fireEvent.blur(keyInput);
     const err = await screen.findByText('Invalid regular expression');
-    expect(err).toBeInTheDocument();
+    assertDom(err, 'in-document', undefined, false);
 
     // Schema should still have original key
-    expect(Object.keys(latest.patternProperties)).toContain('^job_');
+    assertContains(Object.keys(latest.patternProperties), '^job_');
 
     // Enter valid regex and blur
     fireEvent.change(keyInput, { target: { value: '^jobX_' } });
     fireEvent.blur(keyInput);
 
     await waitFor(() => {
-      expect(latest.patternProperties).toBeDefined();
-      expect(Object.keys(latest.patternProperties)).toContain('^jobX_');
-      expect(Object.keys(latest.patternProperties)).not.toContain('^job_');
+      assertBoolean(latest.patternProperties !== undefined, true, false);
+      assertContains(Object.keys(latest.patternProperties), '^jobX_');
+      assertContains(Object.keys(latest.patternProperties), '^job_', true);
     });
   });
 });

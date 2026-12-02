@@ -1,3 +1,5 @@
+import { before as beforeAll, describe, test } from 'node:test';
+import { assertBoolean, assertComparison, assertContains, assertEqual } from '~/test/node-test-helpers';
 import * as fs from 'fs';
 import { compileSchema } from './schema-compiler';
 import { parseXmlInstance } from './instance-builder';
@@ -24,8 +26,8 @@ describe('SchemaCompiler: Load Real Demo XSD', () => {
   
   test('Demo XSD should load PersonType', () => {
     const personType = compiled.getType('PersonType');
-    expect(personType).toBeDefined();
-    expect(personType?.name).toBe('PersonType');
+    assertBoolean(personType !== undefined, true, false);
+    assertEqual(personType?.name, 'PersonType', false, false);
     
     console.log('\n[RESULT] PersonType:');
     console.log('  Elements:', personType?.elements?.map((e: any) => ({
@@ -46,7 +48,7 @@ describe('SchemaCompiler: Load Real Demo XSD', () => {
       console.log(JSON.stringify(personType, null, 2).substring(0, 2000));
     }
     
-    expect(hasChoice).toBe(true);
+    assertEqual(hasChoice, true, false, false);
   });
   
   test('ColorType should have enumerations', () => {
@@ -55,10 +57,10 @@ describe('SchemaCompiler: Load Real Demo XSD', () => {
     console.log('\n[RESULT] ColorType:');
     console.log('  Enumerations:', enums);
     
-    expect(enums?.length).toBeGreaterThan(0);
-    expect(enums).toContain('red');
-    expect(enums).toContain('green');
-    expect(enums).toContain('blue');
+    assertComparison(enums?.length, 0, '>', false);
+    assertContains(enums, 'red');
+    assertContains(enums, 'green');
+    assertContains(enums, 'blue');
   });
   
   test('PersonType favoriteColor should resolve to ColorType', () => {
@@ -70,7 +72,7 @@ describe('SchemaCompiler: Load Real Demo XSD', () => {
     console.log('  Type:', fcAttr?.type);
     console.log('  Enumerations:', enums);
     
-    expect(fcAttr?.type).toBeDefined();
-    expect(enums?.length).toBeGreaterThan(0);
+    assertBoolean(fcAttr?.type !== undefined, true, false);
+    assertComparison(enums?.length, 0, '>', false);
   });
 });

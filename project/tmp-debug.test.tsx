@@ -1,3 +1,5 @@
+import { test } from 'node:test';
+import { assertBoolean } from '~/test/node-test-helpers';
 import { parseMarkup } from './app/utils/markup';
 import { compileSchemaForWalking, walkSchema } from './app/utils/schema-walker';
 
@@ -20,5 +22,5 @@ test('debug walk choice', () => {
   console.log('element names', compiled.getAllElementNames());
   const root = walkSchema(compiled, { rootSchema: xmlSchema['xs:schema'], compiledSchema: compiled, visitedTypes: new Set(), depth: 0, maxDepth: 50, path: [] });
   console.log(JSON.stringify(root, null, 2));
-  expect(root).toBeTruthy();
+  assertBoolean(root, true, false);
 });

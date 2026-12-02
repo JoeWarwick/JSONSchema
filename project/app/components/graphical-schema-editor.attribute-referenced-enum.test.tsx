@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { expandAllGraphNodes } from './test-fixtures/expand-all-nodes';
 
@@ -46,16 +47,16 @@ describe('GraphicalSchemaEditor - XML attribute referencing a named enum simpleT
     const typeAttributeNodes = await screen.findAllByText('type');
     fireEvent.click(typeAttributeNodes[typeAttributeNodes.length - 1]);
 
-    expect(await screen.findByText('Attribute Editor')).toBeInTheDocument();
-    expect(await screen.findByLabelText('Attribute Type')).toHaveValue('typesType');
+    assertDom(await screen.findByText('Attribute Editor'), 'in-document', undefined, false);
+    assertDom(await screen.findByLabelText('Attribute Type'), 'value', 'typesType', false);
 
-    expect(await screen.findByLabelText('Referenced enumeration value 1')).toHaveTextContent('bool');
-    expect(await screen.findByLabelText('Referenced enumeration value 2')).toHaveTextContent('int32');
-    expect(await screen.findByLabelText('Referenced enumeration value 3')).toHaveTextContent('string');
+    assertDom(await screen.findByLabelText('Referenced enumeration value 1'), 'text-content', 'bool', false);
+    assertDom(await screen.findByLabelText('Referenced enumeration value 2'), 'text-content', 'int32', false);
+    assertDom(await screen.findByLabelText('Referenced enumeration value 3'), 'text-content', 'string', false);
 
     // Read-only: no editable inputs or add/remove/reorder controls for these values.
-    expect(screen.queryByLabelText('SimpleType enumeration value 1')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('SimpleType enumeration new value')).not.toBeInTheDocument();
+    assertDom(screen.queryByLabelText('SimpleType enumeration value 1'), 'in-document', undefined, true);
+    assertDom(screen.queryByLabelText('SimpleType enumeration new value'), 'in-document', undefined, true);
   });
 
   it('does not show any referenced enumeration UI for a plain xs:string attribute', async () => {
@@ -64,7 +65,7 @@ describe('GraphicalSchemaEditor - XML attribute referencing a named enum simpleT
 
     const nameAttributeNodes = await screen.findAllByText('name');
     fireEvent.click(nameAttributeNodes[0]);
-    expect(await screen.findByText('Attribute Editor')).toBeInTheDocument();
-    expect(screen.queryByText(/Enumeration values/)).not.toBeInTheDocument();
+    assertDom(await screen.findByText('Attribute Editor'), 'in-document', undefined, false);
+    assertDom(screen.queryByText(/Enumeration values/), 'in-document', undefined, true);
   });
 });

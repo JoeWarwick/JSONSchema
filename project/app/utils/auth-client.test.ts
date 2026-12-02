@@ -1,3 +1,5 @@
+import { after as afterAll, beforeEach, describe, it } from 'node:test';
+import { assertCalledTimes, assertCalledWith, assertEqual, assertRejects, assertResolves, assertThrows, objectContaining , mockFunction} from '~/test/node-test-helpers';
 import { AuthRequestError, getAuthSession, googleRedirectUrl, submitAuth } from './auth-client';
 
 const anonymous = { user: null, googleEnabled: false, csrfToken: 'fresh-token' };
@@ -12,57 +14,55 @@ function response(body: unknown, status = 200, contentType = 'application/json')
 
 describe('account API client', () => {
   const originalFetch = global.fetch;
-  const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
+  const fetchMock = mockFunction<(...args: Parameters<typeof fetch>) => Promise<Response>>();
 
   beforeEach(() => {
-    fetchMock.mockReset();
+    fetchMock.mock.resetCalls();
     global.fetch = fetchMock;
   });
   afterAll(() => { global.fetch = originalFetch; });
 
   it('fetches same-origin uncached sessions and validates the user shape', async () => {
-    fetchMock.mockResolvedValueOnce(response(anonymous));
-    expect(await getAuthSession()).toEqual(anonymous);
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response(anonymous)));
+    assertEqual(await getAuthSession(), anonymous, true, false);
+    assertCalledWith(fetchMock, ['/api/auth/session', objectContaining({
       credentials: 'same-origin', cache: 'no-store',
-    }));
-    fetchMock.mockResolvedValueOnce(response({ ...anonymous, user: { email: 'test@example.com' } }));
-    await expect(getAuthSession()).rejects.toThrow('invalid user');
-    fetchMock.mockResolvedValueOnce(response({ ...anonymous, csrfToken: '' }));
-    await expect(getAuthSession()).rejects.toThrow('invalid session');
+    })], false);
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response({ ...anonymous, user: { email: 'test@example.com' } })));
+    await assertRejects(getAuthSession(), 'invalid user');
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response({ ...anonymous, csrfToken: '' })));
+    await assertRejects(getAuthSession(), 'invalid session');
   });
 
   it('gets fresh CSRF tokens before mutations and sends credentials', async () => {
-    fetchMock.mockResolvedValueOnce(response(anonymous)).mockResolvedValueOnce(response(null, 204));
-    await expect(submitAuth('logout', {})).resolves.toBeNull();
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/auth/logout', {
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response(anonymous))).mock.mockImplementationOnce(() => Promise.resolve(response(null, 204)));
+    await assertResolves(submitAuth('logout', {}), (resolvedValue) => assertEqual(resolvedValue, null, false, false));
+    assertCalledWith(fetchMock, ['/api/auth/logout', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'fresh-token' },
       body: '{}',
-    });
+    }], false, -1);
   });
 
   it('surfaces ProblemDetails including validation errors', async () => {
-    fetchMock.mockResolvedValueOnce(response(anonymous)).mockResolvedValueOnce(response({
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response(anonymous))).mock.mockImplementationOnce(() => Promise.resolve(response({
       title: 'Validation failed', errors: { password: ['Password is too short.'] },
-    }, 400, 'application/problem+json'));
-    await expect(submitAuth('register', { email: 'test@example.com', password: 'short' }))
-      .rejects.toThrow('Password is too short.');
+    }, 400, 'application/problem+json')));
+    await assertRejects(submitAuth('register', { email: 'test@example.com', password: 'short' }), 'Password is too short.');
   });
 
   it('does not submit when a session request fails, and rejects HTML fallback responses', async () => {
-    fetchMock.mockResolvedValueOnce(response({ detail: 'Too many requests.' }, 429));
-    await expect(submitAuth('login', {})).rejects.toBeInstanceOf(AuthRequestError);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    fetchMock.mockResolvedValueOnce(response(null, 200, 'text/html'));
-    await expect(getAuthSession()).rejects.toThrow('unexpected response');
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response({ detail: 'Too many requests.' }, 429)));
+    await assertRejects(submitAuth('login', {}), AuthRequestError);
+    assertCalledTimes(fetchMock, 1, false);
+    fetchMock.mock.mockImplementationOnce(() => Promise.resolve(response(null, 200, 'text/html')));
+    await assertRejects(getAuthSession(), 'unexpected response');
   });
 
   it('accepts only same-origin auth redirects', () => {
-    expect(googleRedirectUrl({ url: '/api/auth/google/challenge' }))
-      .toBe(`${window.location.origin}/api/auth/google/challenge`);
-    expect(() => googleRedirectUrl({ url: 'https://other.example/api/auth/callback' })).toThrow();
-    expect(() => googleRedirectUrl({ url: 'javascript:alert(1)' })).toThrow();
-    expect(() => googleRedirectUrl({ url: '/unrelated' })).toThrow();
+    assertEqual(googleRedirectUrl({ url: '/api/auth/google/challenge' }), `${window.location.origin}/api/auth/google/challenge`, false, false);
+    assertThrows(() => googleRedirectUrl({ url: 'https://other.example/api/auth/callback' }), undefined, false);
+    assertThrows(() => googleRedirectUrl({ url: 'javascript:alert(1)' }), undefined, false);
+    assertThrows(() => googleRedirectUrl({ url: '/unrelated' }), undefined, false);
   });
 });

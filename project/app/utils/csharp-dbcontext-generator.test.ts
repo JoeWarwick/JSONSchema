@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertContains, assertEqual } from '~/test/node-test-helpers';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateDbContextCSharp } from './csharp-dbcontext-generator';
@@ -16,18 +18,18 @@ function fixtureModel() {
 describe('generateDbContextCSharp', () => {
   it('generates entities, DbSets, and relationship configuration', () => {
     const source = generateDbContextCSharp(fixtureModel());
-    expect(source).toContain('public class Student');
-    expect(source).toContain('public int ID { get; set; }');
-    expect(source).toContain('public DbSet<Enrollment> Enrollments');
-    expect(source).toContain('modelBuilder.Entity<Enrollment>()');
-    expect(source).toContain('HasForeignKey(item => new { CourseID });');
+    assertContains(source, 'public class Student');
+    assertContains(source, 'public int ID { get; set; }');
+    assertContains(source, 'public DbSet<Enrollment> Enrollments');
+    assertContains(source, 'modelBuilder.Entity<Enrollment>()');
+    assertContains(source, 'HasForeignKey(item => new { CourseID });');
   });
 
   it('preserves relational structure through a generated-source parse', () => {
     const model = fixtureModel();
     const generated = generateDbContextCSharp(model);
     const reparsed = parseDbContextFiles([{ name: 'generated.cs', content: generated }]);
-    expect(reparsed.tables.map((table) => table.name)).toEqual(model.tables.map((table) => table.name));
-    expect(reparsed.relationships.map((relationship) => relationship.id)).toEqual(model.relationships.map((relationship) => relationship.id));
+    assertEqual(reparsed.tables.map((table) => table.name), model.tables.map((table) => table.name), true, false);
+    assertEqual(reparsed.relationships.map((relationship) => relationship.id), model.relationships.map((relationship) => relationship.id), true, false);
   });
 });

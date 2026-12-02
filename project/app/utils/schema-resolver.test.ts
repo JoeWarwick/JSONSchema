@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual, assertThrows } from '~/test/node-test-helpers';
 import { resolveSchema, rehydrateSchema } from "~/utils/schema-resolver";
 
 describe('schema-resolver fallback behavior', () => {
@@ -30,24 +32,24 @@ describe('schema-resolver fallback behavior', () => {
     // (removed temporary debug log)
 
     // Expect a root object with properties containing `order`
-    expect(resolved).toBeTruthy();
-    expect(resolved.type).toBe('object');
-    expect(resolved.properties).toBeTruthy();
-    expect(Object.prototype.hasOwnProperty.call(resolved.properties, 'order')).toBe(true);
+    assertBoolean(resolved, true, false);
+    assertEqual(resolved.type, 'object', false, false);
+    assertBoolean(resolved.properties, true, false);
+    assertEqual(Object.prototype.hasOwnProperty.call(resolved.properties, 'order'), true, false, false);
 
     const order = resolved.properties.order;
-    expect(order).toBeTruthy();
-    expect(order.type).toBe('object');
-    expect(order.properties).toBeTruthy();
-    expect(Object.prototype.hasOwnProperty.call(order.properties, 'orderId')).toBe(true);
-    expect(order.properties.orderId.type).toBe('string');
+    assertBoolean(order, true, false);
+    assertEqual(order.type, 'object', false, false);
+    assertBoolean(order.properties, true, false);
+    assertEqual(Object.prototype.hasOwnProperty.call(order.properties, 'orderId'), true, false, false);
+    assertEqual(order.properties.orderId.type, 'string', false, false);
 
     // items should be an array whose items are inlined product object
-    expect(order.properties.items.type).toBe('array');
-    expect(order.properties.items.items).toBeTruthy();
-    expect(order.properties.items.items.type).toBe('object');
-    expect(order.properties.items.items.properties.name.type).toBe('string');
-    expect(order.properties.items.items.properties.price.type).toBe('number');
+    assertEqual(order.properties.items.type, 'array', false, false);
+    assertBoolean(order.properties.items.items, true, false);
+    assertEqual(order.properties.items.items.type, 'object', false, false);
+    assertEqual(order.properties.items.items.properties.name.type, 'string', false, false);
+    assertEqual(order.properties.items.items.properties.price.type, 'number', false, false);
   });
 
   test('resolveSchema handles deeply nested object schemas without overflowing the stack', async () => {
@@ -70,16 +72,16 @@ describe('schema-resolver fallback behavior', () => {
 
     const resolved = await resolveSchema(makeDeepSchema(60) as any) as any;
 
-    expect(resolved).toBeTruthy();
+    assertBoolean(resolved, true, false);
 
     let cursor = resolved;
     for (let index = 0; index < 60; index++) {
-      expect(cursor.type).toBe('object');
+      assertEqual(cursor.type, 'object', false, false);
       cursor = cursor.properties.child;
     }
 
-    expect(cursor.type).toBe('string');
-    expect(cursor.title).toBe('leaf');
+    assertEqual(cursor.type, 'string', false, false);
+    assertEqual(cursor.title, 'leaf', false, false);
   });
 
   test('rehydrateSchema handles deeply nested plain objects without overflowing the stack', () => {
@@ -99,6 +101,6 @@ describe('schema-resolver fallback behavior', () => {
     const edited = makeDeepObject(150);
     edited.child.child.child.marker = 'updated';
 
-    expect(() => rehydrateSchema(original as any, edited as any)).not.toThrow();
+    assertThrows(() => rehydrateSchema(original as any, edited as any), undefined, true);
   });
 });

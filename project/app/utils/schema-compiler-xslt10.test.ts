@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { arrayContaining, assertBoolean, assertEqual, objectContaining } from '~/test/node-test-helpers';
 import { readFileSync } from 'fs';
 import { compileSchema } from './schema-compiler';
 import { parseMarkup } from './markup';
@@ -10,17 +12,17 @@ describe('XSLT 1.0 authoring schema in form tools', () => {
   const compiled = compileSchema(parsed['xs:schema']);
 
   it('indexes stylesheet roots and XSLT 1.0 instructions but not later instructions', () => {
-    expect(compiled.getElement('stylesheet')).toBeDefined();
-    expect(compiled.getElement('transform')).toBeDefined();
-    expect(compiled.getElement('apply-templates')).toBeDefined();
-    expect(compiled.getElement('sequence')).toBeUndefined();
+    assertBoolean(compiled.getElement('stylesheet') !== undefined, true, false);
+    assertBoolean(compiled.getElement('transform') !== undefined, true, false);
+    assertBoolean(compiled.getElement('apply-templates') !== undefined, true, false);
+    assertEqual(compiled.getElement('sequence'), undefined, false, false);
   });
 
   it('exposes a required fixed version and enum controls for authoring', () => {
-    expect(compiled.getType('stylesheet')?.attributes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'version', use: 'required', fixed: '1.0' }),
-    ]));
-    expect(compiled.getEnumerations('yes-no')).toEqual(['yes', 'no']);
-    expect(compiled.getEnumerations('number-level')).toEqual(['single', 'multiple', 'any']);
+    assertEqual(compiled.getType('stylesheet')?.attributes, arrayContaining([
+      objectContaining({ name: 'version', use: 'required', fixed: '1.0' }),
+    ]), true, false);
+    assertEqual(compiled.getEnumerations('yes-no'), ['yes', 'no'], true, false);
+    assertEqual(compiled.getEnumerations('number-level'), ['single', 'multiple', 'any'], true, false);
   });
 });

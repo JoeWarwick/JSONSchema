@@ -1,4 +1,5 @@
-import '@testing-library/jest-dom';
+import { describe, it } from 'node:test';
+import { assertDom, mockFunction } from '~/test/node-test-helpers';
 import { render, screen } from '@testing-library/react';
 import { XmlSchemaForm } from './xml-schema-form';
 
@@ -9,7 +10,7 @@ describe('XmlSchemaForm', () => {
         '@name': 'TestElement',
         '@type': 'xs:string'
       };
-      const onChange = jest.fn();
+      const onChange = mockFunction();
 
       render(
         <XmlSchemaForm
@@ -18,7 +19,7 @@ describe('XmlSchemaForm', () => {
         />
       );
 
-      expect(screen.getByText('TestElement')).toBeInTheDocument();
+      assertDom(screen.getByText('TestElement'), 'in-document', undefined, false);
     });
   });
 
@@ -67,7 +68,7 @@ describe('XmlSchemaForm', () => {
           { '@name': 'version', '@type': 'xs:integer', '@use': 'optional' }
         ]
       };
-      const onChange = jest.fn();
+      const onChange = mockFunction();
 
       render(
         <XmlSchemaForm
@@ -77,12 +78,12 @@ describe('XmlSchemaForm', () => {
       );
 
       // Should show attributes section with both attributes
-      expect(screen.getByText('Attributes (xs:attribute definitions)')).toBeInTheDocument();
+      assertDom(screen.getByText('Attributes (xs:attribute definitions)'), 'in-document', undefined, false);
     });
 
     it('should add new attribute to schema', () => {
       const schema = { '@name': 'TestType', 'xs:attribute': [] };
-      const onChange = jest.fn();
+      const onChange = mockFunction();
 
       render(
         <XmlSchemaForm
@@ -101,7 +102,7 @@ describe('XmlSchemaForm', () => {
           { '@name': 'id', '@type': 'xs:string' }
         ]
       };
-      const onChange = jest.fn();
+      const onChange = mockFunction();
 
       render(
         <XmlSchemaForm
@@ -120,7 +121,7 @@ describe('XmlSchemaForm', () => {
           { '@name': 'id', '@type': 'xs:string', '@use': 'optional' }
         ]
       };
-      const onChange = jest.fn();
+      const onChange = mockFunction();
 
       render(
         <XmlSchemaForm

@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { parseMarkup } from '../utils/markup';
 import { expandAllGraphNodes } from './test-fixtures/expand-all-nodes';
@@ -39,15 +40,15 @@ describe('GraphicalSchemaEditor - xs:anyAttribute and mixed support', () => {
     await expandAllGraphNodes();
 
     fireEvent.click(await screen.findByText('Root'));
-    expect(await screen.findByText('Element Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('Element Editor'), 'in-document', undefined, false);
 
     const mixedCheckbox = screen.getByLabelText('Mixed Content') as HTMLInputElement;
-    expect(mixedCheckbox).toBeInTheDocument();
-    expect(mixedCheckbox.checked).toBe(true);
+    assertDom(mixedCheckbox, 'in-document', undefined, false);
+    assertEqual(mixedCheckbox.checked, true, false, false);
 
     const anyAttrInput = screen.getByLabelText('AnyAttribute Namespace') as HTMLInputElement;
-    expect(anyAttrInput).toBeInTheDocument();
-    expect(anyAttrInput.value).toBe('##other');
+    assertDom(anyAttrInput, 'in-document', undefined, false);
+    assertEqual(anyAttrInput.value, '##other', false, false);
 
     // Turn off mixed and change the anyAttribute namespace
     fireEvent.click(mixedCheckbox);
@@ -57,8 +58,8 @@ describe('GraphicalSchemaEditor - xs:anyAttribute and mixed support', () => {
     await waitFor(() => {
       const elements = latestSchema?.['xs:schema']?.['xs:element'];
       const root = Array.isArray(elements) ? elements[0] : elements;
-      expect(root?.['xs:complexType']?.['@attributes']?.mixed).toBeUndefined();
-      expect(root?.['xs:complexType']?.['xs:anyAttribute']?.['@attributes']?.namespace).toBe('##local');
+      assertEqual(root?.['xs:complexType']?.['@attributes']?.mixed, undefined, false, false);
+      assertEqual(root?.['xs:complexType']?.['xs:anyAttribute']?.['@attributes']?.namespace, '##local', false, false);
     });
   });
 
@@ -78,6 +79,6 @@ describe('GraphicalSchemaEditor - xs:anyAttribute and mixed support', () => {
     render(<GraphicalSchemaEditor schema={parsed as any} schemaLanguage="xml" onChange={() => {}} />);
     await expandAllGraphNodes();
 
-    expect(screen.queryByText('false')).not.toBeInTheDocument();
+    assertDom(screen.queryByText('false'), 'in-document', undefined, true);
   });
 });

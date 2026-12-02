@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { getEditorSchema } from "~/state/schemaReducer";
 
 describe('schemaReducer produceResolvedCache normalization', () => {
@@ -17,13 +19,13 @@ describe('schemaReducer produceResolvedCache normalization', () => {
     };
 
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
-    expect(editor.properties).toBeTruthy();
-    expect(editor.properties.order).toBeTruthy();
+    assertBoolean(editor, true, false);
+    assertBoolean(editor.properties, true, false);
+    assertBoolean(editor.properties.order, true, false);
     // editors should not receive $ref placeholders
-    expect(editor.properties.order.$ref).toBeUndefined();
+    assertEqual(editor.properties.order.$ref, undefined, false, false);
     // editors should not see top-level $defs
-    expect(editor.$defs).toBeUndefined();
+    assertEqual(editor.$defs, undefined, false, false);
   });
 
   test('inlines $ref entries from resolvedCache into editor view', () => {
@@ -44,13 +46,13 @@ describe('schemaReducer produceResolvedCache normalization', () => {
     };
 
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
-    expect(editor.properties).toBeTruthy();
+    assertBoolean(editor, true, false);
+    assertBoolean(editor.properties, true, false);
     // $ref should have been inlined into concrete schema
-    expect(editor.properties.order.$ref).toBeUndefined();
-    expect(editor.properties.order.type).toBe('object');
+    assertEqual(editor.properties.order.$ref, undefined, false, false);
+    assertEqual(editor.properties.order.type, 'object', false, false);
     // no top-level $defs on editor view
-    expect(editor.$defs).toBeUndefined();
+    assertEqual(editor.$defs, undefined, false, false);
   });
 
   test('preserves source property facets when resolved property omits them', () => {
@@ -95,7 +97,7 @@ describe('schemaReducer produceResolvedCache normalization', () => {
     };
 
     const editor = getEditorSchema(state) as any;
-    expect(editor?.properties?.jobs?.minProperties).toBe(1);
-    expect(editor?.properties?.jobs?.maxProperties).toBe(1);
+    assertEqual(editor?.properties?.jobs?.minProperties, 1, false, false);
+    assertEqual(editor?.properties?.jobs?.maxProperties, 1, false, false);
   });
 });

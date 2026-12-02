@@ -1,3 +1,5 @@
+import { beforeEach, describe, test } from 'node:test';
+import { assertBoolean, assertComparison, assertContains, assertEqual, assertInstance } from '~/test/node-test-helpers';
 import { compileSchema, CompiledSchema } from './schema-compiler';
 
 /**
@@ -124,34 +126,34 @@ describe('CompiledSchema - Basic Compilation', () => {
   });
 
   test('should compile schema without errors', () => {
-    expect(compiled).toBeTruthy();
-    expect(compiled).toBeInstanceOf(CompiledSchema);
+    assertBoolean(compiled, true, false);
+    assertInstance(compiled, CompiledSchema, false);
   });
 
   test('should index all simpleTypes', () => {
-    expect(compiled.getType('ColorType')).toBeTruthy();
-    expect(compiled.getType('EmailType')).toBeTruthy();
-    expect(compiled.getType('PINType')).toBeTruthy();
-    expect(compiled.getType('CodeType')).toBeTruthy();
-    expect(compiled.getType('StringType')).toBeTruthy();
-    expect(compiled.getType('IntType')).toBeTruthy();
-    expect(compiled.getType('StringOrNumberType')).toBeTruthy();
+    assertBoolean(compiled.getType('ColorType'), true, false);
+    assertBoolean(compiled.getType('EmailType'), true, false);
+    assertBoolean(compiled.getType('PINType'), true, false);
+    assertBoolean(compiled.getType('CodeType'), true, false);
+    assertBoolean(compiled.getType('StringType'), true, false);
+    assertBoolean(compiled.getType('IntType'), true, false);
+    assertBoolean(compiled.getType('StringOrNumberType'), true, false);
   });
 
   test('should index all complexTypes', () => {
-    expect(compiled.getType('AddressType')).toBeTruthy();
-    expect(compiled.getType('PersonType')).toBeTruthy();
-    expect(compiled.getType('EmployeeType')).toBeTruthy();
+    assertBoolean(compiled.getType('AddressType'), true, false);
+    assertBoolean(compiled.getType('PersonType'), true, false);
+    assertBoolean(compiled.getType('EmployeeType'), true, false);
   });
 
   test('should return undefined for non-existent types', () => {
-    expect(compiled.getType('NonExistentType')).toBeUndefined();
+    assertEqual(compiled.getType('NonExistentType'), undefined, false, false);
   });
 
   test('should handle namespace-prefixed type names', () => {
     const type = compiled.getType('tns:ColorType');
-    expect(type).toBeTruthy();
-    expect(type?.name).toBe('ColorType');
+    assertBoolean(type, true, false);
+    assertEqual(type?.name, 'ColorType', false, false);
   });
 });
 
@@ -164,22 +166,22 @@ describe('CompiledSchema - Enumeration Extraction', () => {
 
   test('should extract enumerations from simpleType with restriction', () => {
     const colorType = compiled.getType('ColorType');
-    expect(colorType?.enumerations).toEqual(['red', 'green', 'blue']);
+    assertEqual(colorType?.enumerations, ['red', 'green', 'blue'], true, false);
   });
 
   test('should return empty array for types without enumerations', () => {
     const emailType = compiled.getType('EmailType');
-    expect(emailType?.enumerations).toEqual([]);
+    assertEqual(emailType?.enumerations, [], true, false);
   });
 
   test('should provide getEnumerations method', () => {
     const enums = compiled.getEnumerations('ColorType');
-    expect(enums).toEqual(['red', 'green', 'blue']);
+    assertEqual(enums, ['red', 'green', 'blue'], true, false);
   });
 
   test('should handle namespace prefixes in getEnumerations', () => {
     const enums = compiled.getEnumerations('tns:ColorType');
-    expect(enums).toEqual(['red', 'green', 'blue']);
+    assertEqual(enums, ['red', 'green', 'blue'], true, false);
   });
 });
 
@@ -192,48 +194,48 @@ describe('CompiledSchema - Validation Facets', () => {
 
   test('should extract string length facets', () => {
     const emailType = compiled.getType('EmailType');
-    expect(emailType?.facets).toBeTruthy();
-    expect(emailType?.facets?.minLength).toBe(5);
-    expect(emailType?.facets?.maxLength).toBe(255);
+    assertBoolean(emailType?.facets, true, false);
+    assertEqual(emailType?.facets?.minLength, 5, false, false);
+    assertEqual(emailType?.facets?.maxLength, 255, false, false);
   });
 
   test('should extract pattern facet', () => {
     const emailType = compiled.getType('EmailType');
-    expect(emailType?.facets?.pattern).toBe('[^@]+@[^@]+');
+    assertEqual(emailType?.facets?.pattern, '[^@]+@[^@]+', false, false);
   });
 
   test('should extract numeric range facets', () => {
     const pinType = compiled.getType('PINType');
-    expect(pinType?.facets?.minInclusive).toBe(0);
-    expect(pinType?.facets?.maxInclusive).toBe(9999);
+    assertEqual(pinType?.facets?.minInclusive, 0, false, false);
+    assertEqual(pinType?.facets?.maxInclusive, 9999, false, false);
   });
 
   test('should extract length facet', () => {
     const codeType = compiled.getType('CodeType');
-    expect(codeType?.facets?.length).toBe(3);
+    assertEqual(codeType?.facets?.length, 3, false, false);
   });
 
   test('should provide getFacets method', () => {
     const facets = compiled.getFacets('EmailType');
-    expect(facets).toBeTruthy();
-    expect(facets?.minLength).toBe(5);
-    expect(facets?.maxLength).toBe(255);
+    assertBoolean(facets, true, false);
+    assertEqual(facets?.minLength, 5, false, false);
+    assertEqual(facets?.maxLength, 255, false, false);
   });
 
   test('should handle facets with namespace prefixes', () => {
     const facets = compiled.getFacets('tns:EmailType');
-    expect(facets).toBeTruthy();
-    expect(facets?.minLength).toBe(5);
+    assertBoolean(facets, true, false);
+    assertEqual(facets?.minLength, 5, false, false);
   });
 
   test('should return undefined for non-existent type facets', () => {
     const facets = compiled.getFacets('NonExistent');
-    expect(facets).toBeUndefined();
+    assertEqual(facets, undefined, false, false);
   });
 
   test('should return undefined for type with no facets', () => {
     const facets = compiled.getFacets('AddressType');
-    expect(facets).toBeUndefined();
+    assertEqual(facets, undefined, false, false);
   });
 });
 
@@ -246,20 +248,20 @@ describe('CompiledSchema - Union Types', () => {
 
   test('should extract union member types', () => {
     const unionType = compiled.getType('StringOrNumberType');
-    expect(unionType?.unionMemberTypes).toEqual(['tns:StringType', 'tns:IntType']);
+    assertEqual(unionType?.unionMemberTypes, ['tns:StringType', 'tns:IntType'], true, false);
   });
 
   test('should expand union types', () => {
     const members = compiled.expandUnion('StringOrNumberType');
-    expect(members.length).toBe(2);
-    expect(members[0]?.name).toBe('StringType');
-    expect(members[1]?.name).toBe('IntType');
+    assertEqual(members.length, 2, false, false);
+    assertEqual(members[0]?.name, 'StringType', false, false);
+    assertEqual(members[1]?.name, 'IntType', false, false);
   });
 
   test('should return single type for non-union types', () => {
     const members = compiled.expandUnion('ColorType');
-    expect(members.length).toBe(1);
-    expect(members[0]?.name).toBe('ColorType');
+    assertEqual(members.length, 1, false, false);
+    assertEqual(members[0]?.name, 'ColorType', false, false);
   });
 });
 
@@ -272,45 +274,45 @@ describe('CompiledSchema - Complex Type Elements & Attributes', () => {
 
   test('should extract elements from complexType', () => {
     const addressType = compiled.getType('AddressType');
-    expect(addressType?.elements.length).toBe(3);
-    expect(addressType?.elements[0]?.name).toBe('street');
-    expect(addressType?.elements[1]?.name).toBe('city');
-    expect(addressType?.elements[2]?.name).toBe('postalCode');
+    assertEqual(addressType?.elements.length, 3, false, false);
+    assertEqual(addressType?.elements[0]?.name, 'street', false, false);
+    assertEqual(addressType?.elements[1]?.name, 'city', false, false);
+    assertEqual(addressType?.elements[2]?.name, 'postalCode', false, false);
   });
 
   test('should extract element type information', () => {
     const addressType = compiled.getType('AddressType');
-    expect(addressType?.elements[0]?.type).toBe('xs:string');
+    assertEqual(addressType?.elements[0]?.type, 'xs:string', false, false);
   });
 
   test('should extract element occurrence constraints', () => {
     const addressType = compiled.getType('AddressType');
-    expect(addressType?.elements[0]?.minOccurs).toBe(1); // Default
-    expect(addressType?.elements[2]?.minOccurs).toBe(0); // Specified
+    assertEqual(addressType?.elements[0]?.minOccurs, 1, false, false); // Default
+    assertEqual(addressType?.elements[2]?.minOccurs, 0, false, false); // Specified
   });
 
   test('should extract attributes from complexType', () => {
     const personType = compiled.getType('PersonType');
-    expect(personType?.attributes.length).toBe(2);
-    expect(personType?.attributes[0]?.name).toBe('id');
-    expect(personType?.attributes[1]?.name).toBe('favoriteColor');
+    assertEqual(personType?.attributes.length, 2, false, false);
+    assertEqual(personType?.attributes[0]?.name, 'id', false, false);
+    assertEqual(personType?.attributes[1]?.name, 'favoriteColor', false, false);
   });
 
   test('should extract attribute use constraints', () => {
     const personType = compiled.getType('PersonType');
-    expect(personType?.attributes[0]?.use).toBe('required');
-    expect(personType?.attributes[1]?.use).toBe('optional');
+    assertEqual(personType?.attributes[0]?.use, 'required', false, false);
+    assertEqual(personType?.attributes[1]?.use, 'optional', false, false);
   });
 
   test('should provide getElements method', () => {
     const elements = compiled.getElements('AddressType');
-    expect(elements.length).toBe(3);
-    expect(elements[0]?.name).toBe('street');
+    assertEqual(elements.length, 3, false, false);
+    assertEqual(elements[0]?.name, 'street', false, false);
   });
 
   test('should provide getAttributes method', () => {
     const attributes = compiled.getAttributes('PersonType');
-    expect(attributes.length).toBe(2);
+    assertEqual(attributes.length, 2, false, false);
   });
 });
 
@@ -323,34 +325,34 @@ describe('CompiledSchema - Type Hierarchy & Inheritance', () => {
 
   test('should detect base type relationships', () => {
     const employeeType = compiled.getType('EmployeeType');
-    expect(employeeType?.baseType).toBe('tns:PersonType');
+    assertEqual(employeeType?.baseType, 'tns:PersonType', false, false);
   });
 
   test('should resolve type with baseType reference', () => {
     const resolved = compiled.resolveType('EmployeeType');
-    expect(resolved).toBeTruthy();
-    expect(resolved?.baseType).toBe('tns:PersonType');
+    assertBoolean(resolved, true, false);
+    assertEqual(resolved?.baseType, 'tns:PersonType', false, false);
   });
 
   test('should flatten inherited elements in resolveType', () => {
     const resolved = compiled.resolveType('EmployeeType');
     // Should have PersonType elements (firstName, lastName, address) + EmployeeType elements (employeeNumber, department)
-    expect(resolved?.elements.length).toBeGreaterThan(0);
+    assertComparison(resolved?.elements.length, 0, '>', false);
     const names = resolved?.elements.map((e) => e.name);
-    expect(names).toContain('firstName'); // Inherited from PersonType
-    expect(names).toContain('employeeNumber'); // Own element
+    assertContains(names, 'firstName'); // Inherited from PersonType
+    assertContains(names, 'employeeNumber'); // Own element
   });
 
   test('should flatten inherited attributes in resolveType', () => {
     const resolved = compiled.resolveType('EmployeeType');
     // Should have PersonType attributes (id, favoriteColor)
-    expect(resolved?.attributes.length).toBeGreaterThanOrEqual(0);
+    assertComparison(resolved?.attributes.length, 0, '>=', false);
   });
 
   test('should handle types without base type', () => {
     const resolved = compiled.resolveType('AddressType');
-    expect(resolved?.baseType).toBeUndefined();
-    expect(resolved?.elements.length).toBe(3);
+    assertEqual(resolved?.baseType, undefined, false, false);
+    assertEqual(resolved?.elements.length, 3, false, false);
   });
 });
 
@@ -362,21 +364,21 @@ describe('CompiledSchema - Type Lookup Edge Cases', () => {
   });
 
   test('should check type existence with hasType', () => {
-    expect(compiled.hasType('ColorType')).toBe(true);
-    expect(compiled.hasType('NonExistent')).toBe(false);
+    assertEqual(compiled.hasType('ColorType'), true, false, false);
+    assertEqual(compiled.hasType('NonExistent'), false, false, false);
   });
 
   test('should return all type names with getAllTypeNames', () => {
     const names = compiled.getAllTypeNames();
-    expect(names).toContain('ColorType');
-    expect(names).toContain('PersonType');
-    expect(names).toContain('AddressType');
-    expect(names.length).toBeGreaterThanOrEqual(8);
+    assertContains(names, 'ColorType');
+    assertContains(names, 'PersonType');
+    assertContains(names, 'AddressType');
+    assertComparison(names.length, 8, '>=', false);
   });
 
   test('should handle empty namespace gracefully', () => {
     const type = compiled.getType('ColorType');
-    expect(type?.namespace).toBeUndefined();
+    assertEqual(type?.namespace, undefined, false, false);
   });
 
   test('should normalize type names with multiple namespace prefixes', () => {
@@ -384,9 +386,9 @@ describe('CompiledSchema - Type Lookup Edge Cases', () => {
     const type2 = compiled.getType('tns:EmailType');
     const type3 = compiled.getType('EmailType');
     
-    expect(type1?.name).toBe('EmailType');
-    expect(type2?.name).toBe('EmailType');
-    expect(type3?.name).toBe('EmailType');
+    assertEqual(type1?.name, 'EmailType', false, false);
+    assertEqual(type2?.name, 'EmailType', false, false);
+    assertEqual(type3?.name, 'EmailType', false, false);
   });
 });
 
@@ -399,27 +401,27 @@ describe('CompiledSchema - Facet Data Type Handling', () => {
 
   test('should convert numeric facets to numbers', () => {
     const facets = compiled.getFacets('EmailType');
-    expect(typeof facets?.minLength).toBe('number');
-    expect(typeof facets?.maxLength).toBe('number');
+    assertEqual(typeof facets?.minLength, 'number', false, false);
+    assertEqual(typeof facets?.maxLength, 'number', false, false);
   });
 
   test('should keep pattern as string', () => {
     const facets = compiled.getFacets('CodeType');
-    expect(typeof facets?.pattern).toBe('string');
-    expect(facets?.pattern).toBe('[A-Z]{3}');
+    assertEqual(typeof facets?.pattern, 'string', false, false);
+    assertEqual(facets?.pattern, '[A-Z]{3}', false, false);
   });
 
   test('should handle minInclusive as number', () => {
     const facets = compiled.getFacets('PINType');
-    expect(facets?.minInclusive).toBe(0);
-    expect(facets?.maxInclusive).toBe(9999);
+    assertEqual(facets?.minInclusive, 0, false, false);
+    assertEqual(facets?.maxInclusive, 9999, false, false);
   });
 });
 
 describe('CompiledSchema - Schema Variants', () => {
   test('should handle unwrapped schema (xs:schema contents)', () => {
     const compiled = compileSchema(testSchema['xs:schema']);
-    expect(compiled.getType('ColorType')).toBeTruthy();
+    assertBoolean(compiled.getType('ColorType'), true, false);
   });
 
   test('should handle element attributes with or without @attributes', () => {
@@ -432,7 +434,7 @@ describe('CompiledSchema - Schema Variants', () => {
       },
     };
     const compiled = compileSchema(schemaWithoutWrapper);
-    expect(compiled.getType('TestType')).toBeTruthy();
+    assertBoolean(compiled.getType('TestType'), true, false);
   });
 });
 
@@ -447,17 +449,17 @@ describe('CompiledSchema - Integration', () => {
     const personType = compiled.getType('PersonType');
     
     // Should have all info needed for form rendering
-    expect(personType?.name).toBe('PersonType');
-    expect(personType?.kind).toBe('complexType');
-    expect(personType?.elements.length).toBeGreaterThan(0);
-    expect(personType?.attributes.length).toBeGreaterThan(0);
+    assertEqual(personType?.name, 'PersonType', false, false);
+    assertEqual(personType?.kind, 'complexType', false, false);
+    assertComparison(personType?.elements.length, 0, '>', false);
+    assertComparison(personType?.attributes.length, 0, '>', false);
   });
 
   test('should handle nested type references (through elements)', () => {
     const personType = compiled.getType('PersonType');
     const addressElements = personType?.elements.filter((e) => e.name === 'address');
-    expect(addressElements?.length).toBeGreaterThan(0);
-    expect(addressElements?.[0]?.type).toBe('tns:AddressType');
+    assertComparison(addressElements?.length, 0, '>', false);
+    assertEqual(addressElements?.[0]?.type, 'tns:AddressType', false, false);
   });
 
   test('should resolve referenced types efficiently', () => {
@@ -465,8 +467,8 @@ describe('CompiledSchema - Integration', () => {
     const addressRefType = personType?.elements.find((e) => e.name === 'address')?.type;
     const resolvedAddressType = compiled.getType(addressRefType!);
     
-    expect(resolvedAddressType?.name).toBe('AddressType');
-    expect(resolvedAddressType?.elements.length).toBe(3);
+    assertEqual(resolvedAddressType?.name, 'AddressType', false, false);
+    assertEqual(resolvedAddressType?.elements.length, 3, false, false);
   });
 });
 
@@ -502,11 +504,11 @@ describe('Schema Compiler - Inline Types', () => {
     
     // Check that the synthetic type was created for schema element
     const syntheticType = compiled.resolveType('schema__type');
-    expect(syntheticType).toBeDefined();
+    assertBoolean(syntheticType !== undefined, true, false);
     
     // Check that children were extracted
-    expect(syntheticType?.elements.length).toBeGreaterThan(0);
-    expect(syntheticType?.elements[0].name).toBe('element');
+    assertComparison(syntheticType?.elements.length, 0, '>', false);
+    assertEqual(syntheticType?.elements[0].name, 'element', false, false);
   });
 
   test('should handle schema element with complexContent/extension and group refs', () => {
@@ -551,11 +553,11 @@ describe('Schema Compiler - Inline Types', () => {
     
     // Check that synthetic type was created for schema element
     const syntheticType = compiled.resolveType('schema__type');
-    expect(syntheticType).toBeDefined();
-    expect(syntheticType?.baseType).toBe('xs:openAttrs');
+    assertBoolean(syntheticType !== undefined, true, false);
+    assertEqual(syntheticType?.baseType, 'xs:openAttrs', false, false);
     
     // The group ref should have been resolved and children extracted
-    expect(syntheticType?.elements).toBeDefined();
+    assertBoolean(syntheticType?.elements !== undefined, true, false);
   });
 
   test('preserves optional occurrence constraints on groups referenced from extensions', () => {
@@ -592,14 +594,14 @@ describe('Schema Compiler - Inline Types', () => {
     const compiled = compileSchema(schemaWithOptionalGroup['xs:schema']);
     const parameterType = compiled.resolveType('ParameterType');
 
-    expect(parameterType?.elements.map(({ name, minOccurs, maxOccurs }) => ({
+    assertEqual(parameterType?.elements.map(({ name, minOccurs, maxOccurs }) => ({
       name,
       minOccurs,
       maxOccurs,
-    }))).toEqual([
+    })), [
       { name: 'variable', minOccurs: 0, maxOccurs: 'unbounded' },
       { name: 'instruction', minOccurs: 0, maxOccurs: 'unbounded' },
-    ]);
+    ], true, false);
   });
 
   test('should not create synthetic type for non-schema elements with inline complexTypes', () => {
@@ -629,7 +631,7 @@ describe('Schema Compiler - Inline Types', () => {
     
     // Non-schema inline types are walked directly from their owning element.
     const syntheticType = compiled.resolveType('myElement__type');
-    expect(syntheticType).toBeUndefined();
+    assertEqual(syntheticType, undefined, false, false);
   });
 
   test('should not create synthetic type if element already has type attribute', () => {
@@ -649,6 +651,6 @@ describe('Schema Compiler - Inline Types', () => {
     
     // Should NOT create synthetic type when type attribute exists
     const syntheticType = compiled.resolveType('schema__type');
-    expect(syntheticType).toBeUndefined();
+    assertEqual(syntheticType, undefined, false, false);
   });
 });

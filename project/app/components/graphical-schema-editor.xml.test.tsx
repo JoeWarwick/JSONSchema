@@ -1,8 +1,9 @@
+import { beforeEach, describe, it } from 'node:test';
+import { assertBoolean, assertComparison, assertContains, assertDom, assertEqual, assertLength, assertMatches, each, mockMethod } from '~/test/node-test-helpers';
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { waitFor } from '@testing-library/react';
 import { parseMarkup } from '../utils/markup';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
@@ -31,10 +32,10 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.click(screen.getByRole('button', { name: /Toggle XML schema details/i }));
 
     const detailsPanel = await screen.findByLabelText('XML schema details');
-    expect(detailsPanel).toBeInTheDocument();
-    expect(within(detailsPanel).getByText('targetNamespace')).toBeInTheDocument();
-    expect(within(detailsPanel).getAllByText('http://schemas.datacontract.org/2004/07/RPFabric.Core.Data').length).toBeGreaterThan(0);
-    expect(within(detailsPanel).getByText('xmlns:xs')).toBeInTheDocument();
+    assertDom(detailsPanel, 'in-document', undefined, false);
+    assertDom(within(detailsPanel).getByText('targetNamespace'), 'in-document', undefined, false);
+    assertComparison(within(detailsPanel).getAllByText('http://schemas.datacontract.org/2004/07/RPFabric.Core.Data').length, 0, '>', false);
+    assertDom(within(detailsPanel).getByText('xmlns:xs'), 'in-document', undefined, false);
   });
 
   it('dispatches XML SimpleType editor in RHS when a simpleType node is selected', async () => {
@@ -53,9 +54,9 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     fireEvent.click(await screen.findByText('StatusCode'));
 
-    expect(await screen.findByText('SimpleType Editor')).toBeInTheDocument();
-    expect(screen.getByLabelText('SimpleType Name')).toHaveValue('StatusCode');
-    expect(screen.getByLabelText('SimpleType Mode')).toHaveValue('restriction');
+    assertDom(await screen.findByText('SimpleType Editor'), 'in-document', undefined, false);
+    assertDom(screen.getByLabelText('SimpleType Name'), 'value', 'StatusCode', false);
+    assertDom(screen.getByLabelText('SimpleType Mode'), 'value', 'restriction', false);
   });
 
   it('does not show add-target badge on simpleType-backed element nodes', async () => {
@@ -73,9 +74,9 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     const elementLabel = await screen.findByText('firstName');
     const node = elementLabel.closest('.react-flow__node');
-    expect(node).not.toBeNull();
-    expect(within(node as HTMLElement).queryByLabelText('Add target: complexType')).not.toBeInTheDocument();
-    expect(within(node as HTMLElement).queryByLabelText('Add target: extension')).not.toBeInTheDocument();
+    assertEqual(node, null, false, true);
+    assertDom(within(node as HTMLElement).queryByLabelText('Add target: complexType'), 'in-document', undefined, true);
+    assertDom(within(node as HTMLElement).queryByLabelText('Add target: extension'), 'in-document', undefined, true);
   });
 
   it('shows top add-target badge on complexType nodes only when extension mode is active', async () => {
@@ -100,12 +101,12 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     render(<GraphicalSchemaEditor schema={schema} schemaLanguage="xml" onChange={() => {}} />);
 
     const plainNode = (await screen.findByText('PlainType')).closest('.react-flow__node');
-    expect(plainNode).not.toBeNull();
-    expect(within(plainNode as HTMLElement).queryByLabelText('Add target: complexType')).not.toBeInTheDocument();
+    assertEqual(plainNode, null, false, true);
+    assertDom(within(plainNode as HTMLElement).queryByLabelText('Add target: complexType'), 'in-document', undefined, true);
 
     const extNode = (await screen.findByText('ExtType')).closest('.react-flow__node');
-    expect(extNode).not.toBeNull();
-    expect(within(extNode as HTMLElement).getByLabelText('Add target: extension')).toBeInTheDocument();
+    assertEqual(extNode, null, false, true);
+    assertDom(within(extNode as HTMLElement).getByLabelText('Add target: extension'), 'in-document', undefined, false);
   });
 
   it('does not switch to the JSON RHS editor when clicking empty space in XML mode', async () => {
@@ -123,14 +124,14 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     render(<GraphicalSchemaEditor schema={schema} schemaLanguage="xml" onChange={() => {}} />);
 
     fireEvent.click(await screen.findByText('StatusCode'));
-    expect(await screen.findByText('SimpleType Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('SimpleType Editor'), 'in-document', undefined, false);
 
     const pane = document.querySelector('.react-flow__pane, .react-flow__background');
-    expect(pane).toBeTruthy();
+    assertBoolean(pane, true, false);
     fireEvent.click(pane!);
 
-    expect(screen.getByText('SimpleType Editor')).toBeInTheDocument();
-    expect(screen.queryByText('Select a node to edit its properties.')).not.toBeInTheDocument();
+    assertDom(screen.getByText('SimpleType Editor'), 'in-document', undefined, false);
+    assertDom(screen.queryByText('Select a node to edit its properties.'), 'in-document', undefined, true);
   });
 
   it('converts a simpleType-backed element to complexType from RHS and then exposes anyAttribute controls', async () => {
@@ -165,11 +166,11 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const element = latestSchema?.['xs:schema']?.['xs:element']?.[0];
-      expect(element?.['@attributes']?.type).toBeUndefined();
-      expect(element?.['xs:complexType']?.['xs:simpleContent']?.['xs:extension']?.['@attributes']?.base).toBe('xs:string');
+      assertEqual(element?.['@attributes']?.type, undefined, false, false);
+      assertEqual(element?.['xs:complexType']?.['xs:simpleContent']?.['xs:extension']?.['@attributes']?.base, 'xs:string', false, false);
     });
 
-    expect(await screen.findByLabelText('Enable AnyAttribute')).toBeInTheDocument();
+    assertDom(await screen.findByLabelText('Enable AnyAttribute'), 'in-document', undefined, false);
   });
 
   it('preserves collapsed XML branches when an equivalent RHS update reorders object keys', async () => {
@@ -234,23 +235,23 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     const sequenceToggle = Array.from(sequenceNode.querySelectorAll('button')).find(
       (button) => button.getAttribute('title') === 'Expand children' || button.getAttribute('title') === 'Collapse children'
     ) as HTMLButtonElement | undefined;
-    expect(sequenceToggle).toBeTruthy();
+    assertBoolean(sequenceToggle, true, false);
     if (sequenceToggle && sequenceToggle.getAttribute('title') !== 'Collapse children') {
       fireEvent.click(sequenceToggle);
     }
 
     await waitFor(() => {
       const firstNameNode = document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_0"]') as HTMLElement | null;
-      expect(firstNameNode).not.toBeNull();
-      expect(firstNameNode?.style.visibility).toBe('hidden');
+      assertEqual(firstNameNode, null, false, true);
+      assertEqual(firstNameNode?.style.visibility, 'hidden', false, false);
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply equivalent schema update' }));
 
     await waitFor(() => {
       const firstNameNode = document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_0"]') as HTMLElement | null;
-      expect(firstNameNode).not.toBeNull();
-      expect(firstNameNode?.style.visibility).toBe('hidden');
+      assertEqual(firstNameNode, null, false, true);
+      assertEqual(firstNameNode?.style.visibility, 'hidden', false, false);
     });
   });
 
@@ -313,12 +314,12 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const sequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence'];
-      expect(sequence?.['xs:element']).toBeTruthy();
+      assertBoolean(sequence?.['xs:element'], true, false);
     });
 
-    expect(screen.queryByText('homeEmail')).toBeNull();
-    expect(screen.queryByText('workEmail')).toBeNull();
-    expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_5"]')).not.toBeNull();
+    assertEqual(screen.queryByText('homeEmail'), null, false, false);
+    assertEqual(screen.queryByText('workEmail'), null, false, false);
+    assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_5"]'), null, false, true);
   });
 
   it('adds an element to NoteType sequence and then to PersonType sequence without corrupting the graph', async () => {
@@ -368,11 +369,11 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const noteSequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:complexContent']?.['xs:extension']?.['xs:sequence'];
-      expect(noteSequence).toBeTruthy();
-      expect(noteSequence?.['@attributes']?.minOccurs).toBe('1');
+      assertBoolean(noteSequence, true, false);
+      assertEqual(noteSequence?.['@attributes']?.minOccurs, '1', false, false);
     });
 
-    expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]')).not.toBeNull();
+    assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]'), null, false, true);
 
     const noteSequenceNode = await waitFor(() => {
       const el = document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]');
@@ -385,7 +386,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const noteSequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:complexContent']?.['xs:extension']?.['xs:sequence'];
       const elements = Array.isArray(noteSequence?.['xs:element']) ? noteSequence['xs:element'] : [noteSequence?.['xs:element']].filter(Boolean);
-      expect(elements[0]?.['@attributes']?.name).toBe('element1');
+      assertEqual(elements[0]?.['@attributes']?.name, 'element1', false, false);
     });
 
     fireEvent.contextMenu(await screen.findByText('PersonType'));
@@ -394,10 +395,10 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const personSequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[1]?.['xs:sequence'];
       const elements = Array.isArray(personSequence?.['xs:element']) ? personSequence['xs:element'] : [personSequence?.['xs:element']].filter(Boolean);
-      expect(elements.at(-1)?.['@attributes']?.name).toBe('element2');
+      assertEqual(elements.at(-1)?.['@attributes']?.name, 'element2', false, false);
     });
 
-    expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]')).not.toBeNull();
+    assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]'), null, false, true);
   });
 
   it('directly adds and renders a NoteType sequence when adding an element to a simpleContent-backed complexType', async () => {
@@ -440,14 +441,14 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const noteSequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:complexContent']?.['xs:extension']?.['xs:sequence'];
-      expect(noteSequence).toBeTruthy();
+      assertBoolean(noteSequence, true, false);
       const elements = Array.isArray(noteSequence?.['xs:element']) ? noteSequence['xs:element'] : [noteSequence?.['xs:element']].filter(Boolean);
-      expect(elements[0]?.['@attributes']?.name).toBe('element1');
+      assertEqual(elements[0]?.['@attributes']?.name, 'element1', false, false);
     });
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]')).not.toBeNull();
-      expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_0"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]'), null, false, true);
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_0"]'), null, false, true);
     });
   });
 
@@ -481,7 +482,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     } as any;
 
     let latestSchema = initialSchema;
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = mockMethod(window, 'confirm').mock.mockImplementation(() => true);
 
     function StatefulXmlEditor() {
       const [currentSchema, setCurrentSchema] = React.useState<any>(initialSchema);
@@ -512,15 +513,15 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const sequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence'];
-      expect(sequence?.['xs:element']).toBeTruthy();
-      expect(sequence?.['xs:element']?.[0]?.['@attributes']?.name).toBe('lastName');
+      assertBoolean(sequence?.['xs:element'], true, false);
+      assertEqual(sequence?.['xs:element']?.[0]?.['@attributes']?.name, 'lastName', false, false);
     });
 
-    expect(screen.queryByText('homeEmail')).toBeNull();
-    expect(screen.queryByText('workEmail')).toBeNull();
-    expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_0"]')).not.toBeNull();
+    assertEqual(screen.queryByText('homeEmail'), null, false, false);
+    assertEqual(screen.queryByText('workEmail'), null, false, false);
+    assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence.element_0"]'), null, false, true);
 
-    confirmSpy.mockRestore();
+    confirmSpy.mock.restore();
   });
 
   it('adds sequence from complexType context menu and edits min/max in XML RHS', async () => {
@@ -562,16 +563,16 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const sequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence'];
       const attrs = sequence?.['@attributes'];
-      expect(attrs?.minOccurs).toBe('1');
-      expect(attrs?.maxOccurs).toBe('1');
+      assertEqual(attrs?.minOccurs, '1', false, false);
+      assertEqual(attrs?.maxOccurs, '1', false, false);
     });
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]'), null, false, true);
     });
 
     fireEvent.click(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]') as Element);
-    expect(await screen.findByText('sequence Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('sequence Editor'), 'in-document', undefined, false);
 
     const minOccursInput = screen.getByLabelText('minOccurs');
     const maxOccursInput = screen.getByLabelText('maxOccurs');
@@ -584,12 +585,12 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const sequence = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence'];
       const attrs = sequence?.['@attributes'];
-      expect(attrs?.minOccurs).toBe('0');
-      expect(attrs?.maxOccurs).toBe('unbounded');
+      assertEqual(attrs?.minOccurs, '0', false, false);
+      assertEqual(attrs?.maxOccurs, 'unbounded', false, false);
     });
   });
 
-  it.each([
+  each(it, [
     { kind: 'choice', minValue: '0', maxValue: '3' },
     { kind: 'all', minValue: '1', maxValue: 'unbounded' },
   ])('adds $kind from complexType context menu and edits min/max in XML RHS', async ({ kind, minValue, maxValue }) => {
@@ -631,16 +632,16 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const compositor = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.[`xs:${kind}`];
       const attrs = compositor?.['@attributes'];
-      expect(attrs?.minOccurs).toBe('1');
-      expect(attrs?.maxOccurs).toBe('1');
+      assertEqual(attrs?.minOccurs, '1', false, false);
+      assertEqual(attrs?.maxOccurs, '1', false, false);
     });
 
     await waitFor(() => {
-      expect(document.querySelector(`.react-flow__node[data-id="1.complexType_0.${kind}"]`)).not.toBeNull();
+      assertEqual(document.querySelector(`.react-flow__node[data-id="1.complexType_0.${kind}"]`), null, false, true);
     });
 
     fireEvent.click(document.querySelector(`.react-flow__node[data-id="1.complexType_0.${kind}"]`) as Element);
-    expect(await screen.findByText(`${kind} Editor`)).toBeInTheDocument();
+    assertDom(await screen.findByText(`${kind} Editor`), 'in-document', undefined, false);
 
     const minOccursInput = screen.getByLabelText('minOccurs');
     const maxOccursInput = screen.getByLabelText('maxOccurs');
@@ -653,8 +654,8 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const compositor = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.[`xs:${kind}`];
       const attrs = compositor?.['@attributes'];
-      expect(attrs?.minOccurs).toBe(minValue);
-      expect(attrs?.maxOccurs).toBe(maxValue);
+      assertEqual(attrs?.minOccurs, minValue, false, false);
+      assertEqual(attrs?.maxOccurs, maxValue, false, false);
     });
   });
 
@@ -698,8 +699,8 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const employeeType = latestSchema?.['xs:schema']?.['xs:complexType']?.[1];
       const extension = employeeType?.['xs:complexContent']?.['xs:extension'];
-      expect(extension?.['@attributes']?.base).toBe('PersonType');
-      expect(extension?.['xs:sequence']?.['xs:element']?.['@attributes']?.name).toBe('element1');
+      assertEqual(extension?.['@attributes']?.base, 'PersonType', false, false);
+      assertEqual(extension?.['xs:sequence']?.['xs:element']?.['@attributes']?.name, 'element1', false, false);
     });
   });
 
@@ -748,8 +749,8 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const rootElement = latestSchema?.['xs:schema']?.['xs:element']?.[0];
       const extension = rootElement?.['xs:complexType']?.['xs:complexContent']?.['xs:extension'];
-      expect(extension?.['@attributes']?.base).toBe('PersonType');
-      expect(extension?.['xs:attribute']?.['@attributes']?.name).toBe('attribute1');
+      assertEqual(extension?.['@attributes']?.base, 'PersonType', false, false);
+      assertEqual(extension?.['xs:attribute']?.['@attributes']?.name, 'attribute1', false, false);
     });
   });
 
@@ -788,19 +789,19 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:restriction']).toBeTruthy();
-      expect(simpleType?.['xs:restriction']?.['@attributes']?.base).toBe('xs:string');
-      expect(simpleType?.['xs:union']).toBeUndefined();
-      expect(simpleType?.['xs:list']).toBeUndefined();
+      assertBoolean(simpleType?.['xs:restriction'], true, false);
+      assertEqual(simpleType?.['xs:restriction']?.['@attributes']?.base, 'xs:string', false, false);
+      assertEqual(simpleType?.['xs:union'], undefined, false, false);
+      assertEqual(simpleType?.['xs:list'], undefined, false, false);
     });
 
     fireEvent.change(modeSelect, { target: { value: 'union' } });
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:union']).toBeTruthy();
-      expect(simpleType?.['xs:union']?.['@attributes']?.memberTypes).toBe('');
-      expect(simpleType?.['xs:restriction']).toBeUndefined();
-      expect(simpleType?.['xs:list']).toBeUndefined();
+      assertBoolean(simpleType?.['xs:union'], true, false);
+      assertEqual(simpleType?.['xs:union']?.['@attributes']?.memberTypes, '', false, false);
+      assertEqual(simpleType?.['xs:restriction'], undefined, false, false);
+      assertEqual(simpleType?.['xs:list'], undefined, false, false);
     });
 
     const addMemberButton = await screen.findByLabelText('Union Member Types add member');
@@ -812,7 +813,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.blur(member1Input);
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:union']?.['@attributes']?.memberTypes).toBe('tns:CodeA');
+      assertEqual(simpleType?.['xs:union']?.['@attributes']?.memberTypes, 'tns:CodeA', false, false);
     });
 
     fireEvent.click(await screen.findByLabelText('Union Member Types add member'));
@@ -823,16 +824,16 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.blur(member2Input);
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:union']?.['@attributes']?.memberTypes).toBe('tns:CodeA tns:CodeB');
+      assertEqual(simpleType?.['xs:union']?.['@attributes']?.memberTypes, 'tns:CodeA tns:CodeB', false, false);
     });
 
     fireEvent.change(modeSelect, { target: { value: 'list' } });
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:list']).toBeTruthy();
-      expect(simpleType?.['xs:list']?.['@attributes']?.itemType).toBe('xs:string');
-      expect(simpleType?.['xs:restriction']).toBeUndefined();
-      expect(simpleType?.['xs:union']).toBeUndefined();
+      assertBoolean(simpleType?.['xs:list'], true, false);
+      assertEqual(simpleType?.['xs:list']?.['@attributes']?.itemType, 'xs:string', false, false);
+      assertEqual(simpleType?.['xs:restriction'], undefined, false, false);
+      assertEqual(simpleType?.['xs:union'], undefined, false, false);
     });
 
     const listItemTypeInput = await screen.findByLabelText('List Item Type');
@@ -840,16 +841,16 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.blur(listItemTypeInput);
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:list']?.['@attributes']?.itemType).toBe('xs:token');
+      assertEqual(simpleType?.['xs:list']?.['@attributes']?.itemType, 'xs:token', false, false);
     });
 
     fireEvent.change(modeSelect, { target: { value: 'restriction' } });
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:restriction']).toBeTruthy();
-      expect(simpleType?.['xs:restriction']?.['@attributes']?.base).toBe('xs:string');
-      expect(simpleType?.['xs:union']).toBeUndefined();
-      expect(simpleType?.['xs:list']).toBeUndefined();
+      assertBoolean(simpleType?.['xs:restriction'], true, false);
+      assertEqual(simpleType?.['xs:restriction']?.['@attributes']?.base, 'xs:string', false, false);
+      assertEqual(simpleType?.['xs:union'], undefined, false, false);
+      assertEqual(simpleType?.['xs:list'], undefined, false, false);
     });
 
     const restrictionBaseInput = await screen.findByLabelText('Restriction Base');
@@ -857,9 +858,9 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.blur(restrictionBaseInput);
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:restriction']?.['@attributes']?.base).toBe('xs:token');
-      expect(simpleType?.['xs:union']).toBeUndefined();
-      expect(simpleType?.['xs:list']).toBeUndefined();
+      assertEqual(simpleType?.['xs:restriction']?.['@attributes']?.base, 'xs:token', false, false);
+      assertEqual(simpleType?.['xs:union'], undefined, false, false);
+      assertEqual(simpleType?.['xs:list'], undefined, false, false);
     });
   });
 
@@ -883,13 +884,13 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     // Verify compositor node is rendered (label shown as an icon with a tooltip)
     await waitFor(() => {
-      expect(screen.getByLabelText('sequence compositor')).toBeInTheDocument();
+      assertDom(screen.getByLabelText('sequence compositor'), 'in-document', undefined, false);
     });
 
     // Verify element nodes are rendered
     await waitFor(() => {
-      expect(screen.getByText('firstName')).toBeInTheDocument();
-      expect(screen.getByText('lastName')).toBeInTheDocument();
+      assertDom(screen.getByText('firstName'), 'in-document', undefined, false);
+      assertDom(screen.getByText('lastName'), 'in-document', undefined, false);
     });
   });
 
@@ -942,16 +943,16 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const complexType = latestSchema?.['xs:schema']?.['xs:complexType']?.[0];
       const sequence = complexType?.['xs:sequence'];
-      expect(Array.isArray(sequence)).toBe(true);
-      expect(sequence?.length).toBe(2);
-      expect(sequence?.[1]?.['@attributes']?.name).toMatch(/element\d+/);
+      assertEqual(Array.isArray(sequence), true, false, false);
+      assertEqual(sequence?.length, 2, false, false);
+      assertMatches(sequence?.[1]?.['@attributes']?.name, /element\d+/);
     });
 
     await waitFor(() => {
       const updatedCompositorNode = document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]');
-      expect(updatedCompositorNode).not.toBeNull();
+      assertEqual(updatedCompositorNode, null, false, true);
       const afterY = readNodeY(updatedCompositorNode as Element);
-      expect(Math.abs(afterY - beforeY)).toBeLessThan(100);
+      assertComparison(Math.abs(afterY - beforeY), 100, '<', false);
     });
   });
 
@@ -998,10 +999,10 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     await waitFor(() => {
       const complexType = latestSchema?.['xs:schema']?.['xs:complexType']?.[0];
       const sequence = complexType?.['xs:sequence'];
-      expect(Array.isArray(sequence)).toBe(true);
+      assertEqual(Array.isArray(sequence), true, false, false);
       // Should have original element + nested choice
-      expect(sequence?.length).toBe(2);
-      expect(sequence?.[1]?.['xs:choice']).toBeDefined();
+      assertEqual(sequence?.length, 2, false, false);
+      assertBoolean(sequence?.[1]?.['xs:choice'] !== undefined, true, false);
     });
   });
 
@@ -1050,7 +1051,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const element = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence']?.[0];
-      expect(element?.['@attributes']?.name).toBe('givenName');
+      assertEqual(element?.['@attributes']?.name, 'givenName', false, false);
     });
 
     // Modify the type
@@ -1061,7 +1062,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
       await waitFor(() => {
         const element = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence']?.[0];
-        expect(element?.['@attributes']?.type).toBe('xs:token');
+        assertEqual(element?.['@attributes']?.type, 'xs:token', false, false);
       });
     } else if (typeField instanceof HTMLInputElement) {
       fireEvent.change(typeField, { target: { value: 'xs:token' } });
@@ -1069,11 +1070,11 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
       await waitFor(() => {
         const element = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence']?.[0];
-        expect(element?.['@attributes']?.type).toBe('xs:token');
+        assertEqual(element?.['@attributes']?.type, 'xs:token', false, false);
       });
     } else {
-      expect(typeField).toBeInTheDocument();
-      expect(typeField.textContent).toContain('complexType');
+      assertDom(typeField, 'in-document', undefined, false);
+      assertContains(typeField.textContent, 'complexType');
     }
 
     // Modify maxOccurs
@@ -1083,7 +1084,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const element = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:sequence']?.[0];
-      expect(element?.['@attributes']?.maxOccurs).toBe('unbounded');
+      assertEqual(element?.['@attributes']?.maxOccurs, 'unbounded', false, false);
     });
   });
 
@@ -1123,7 +1124,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.click(schemaNode);
 
     // Verify the schema editor is shown
-    expect(await screen.findByText('Schema Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('Schema Editor'), 'in-document', undefined, false);
 
     // Edit the targetNamespace
     const namespaceInput = await screen.findByLabelText('Schema attribute targetNamespace');
@@ -1132,7 +1133,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const attrs = latestSchema?.['xs:schema']?.['@attributes'];
-      expect(attrs?.targetNamespace).toBe('http://example.com/new');
+      assertEqual(attrs?.targetNamespace, 'http://example.com/new', false, false);
     });
 
     // Edit the elementFormDefault
@@ -1141,7 +1142,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const attrs = latestSchema?.['xs:schema']?.['@attributes'];
-      expect(attrs?.elementFormDefault).toBe('unqualified');
+      assertEqual(attrs?.elementFormDefault, 'unqualified', false, false);
     });
   });
 
@@ -1182,7 +1183,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.click(complexTypeNode);
 
     // Verify the complexType editor is shown
-    expect(await screen.findByText('ComplexType Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('ComplexType Editor'), 'in-document', undefined, false);
 
     // Reveal the "Add Attribute" form
     fireEvent.click(await screen.findByRole('button', { name: '+ Add Attribute' }));
@@ -1203,10 +1204,10 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const attributes = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:attribute'];
-      expect(Array.isArray(attributes)).toBe(true);
-      expect(attributes?.length).toBe(1);
-      expect(attributes?.[0]?.['@attributes']?.name).toBe('id');
-      expect(attributes?.[0]?.['@attributes']?.type).toBe('xs:string');
+      assertEqual(Array.isArray(attributes), true, false, false);
+      assertEqual(attributes?.length, 1, false, false);
+      assertEqual(attributes?.[0]?.['@attributes']?.name, 'id', false, false);
+      assertEqual(attributes?.[0]?.['@attributes']?.type, 'xs:string', false, false);
     });
 
     // Edit the existing attribute
@@ -1216,7 +1217,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const attributes = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:attribute'];
-      expect(attributes?.[0]?.['@attributes']?.name).toBe('personId');
+      assertEqual(attributes?.[0]?.['@attributes']?.name, 'personId', false, false);
     });
 
     // Remove the attribute
@@ -1225,7 +1226,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     await waitFor(() => {
       const attributes = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:attribute'];
-      expect(attributes?.length).toBe(0);
+      assertEqual(attributes?.length, 0, false, false);
     });
   });
 
@@ -1246,7 +1247,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     // Verify the globalType node is rendered (check for the node in the graph)
     await waitFor(() => {
       const nodeElement = document.querySelector('.react-flow__node[data-id="1.simpleType_0"]');
-      expect(nodeElement).toBeInTheDocument();
+      assertDom(nodeElement, 'in-document', undefined, false);
       // The node should have globalType class or custom styling indicating it's a global type
       // We verify this by checking that the node exists and has the expected data attribute
     });
@@ -1286,11 +1287,11 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     fireEvent.click(await screen.findByText('StatusCode'));
 
     // Verify the SimpleType Editor is shown
-    expect(await screen.findByText('SimpleType Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('SimpleType Editor'), 'in-document', undefined, false);
 
     // Initially, ref checkbox should not be checked
     const refCheckbox = await screen.findByLabelText('Global Reference');
-    expect(refCheckbox).not.toBeChecked();
+    assertDom(refCheckbox, 'checked', undefined, true);
 
     // Toggle the ref checkbox to mark it as global
     fireEvent.click(refCheckbox);
@@ -1298,13 +1299,13 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     // Verify the schema was updated with ref attribute
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['@attributes']?.ref).toBe('true');
+      assertEqual(simpleType?.['@attributes']?.ref, 'true', false, false);
     });
 
     // Verify the node is rendered and has globalType styling
     await waitFor(() => {
       const nodeElement = document.querySelector('.react-flow__node[data-id="1.simpleType_0"]');
-      expect(nodeElement).toBeInTheDocument();
+      assertDom(nodeElement, 'in-document', undefined, false);
     });
 
     // Uncheck the ref checkbox
@@ -1313,7 +1314,7 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     // Verify the ref attribute was removed
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['@attributes']?.ref).toBeUndefined();
+      assertEqual(simpleType?.['@attributes']?.ref, undefined, false, false);
     });
   });
 
@@ -1346,15 +1347,15 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
 
     // Verify that the target namespace input field is populated with the correct value
     const targetNamespaceInput = await screen.findByLabelText('Schema attribute targetNamespace') as HTMLInputElement;
-    expect(targetNamespaceInput.value).toBe(targetNamespaceUrl);
+    assertEqual(targetNamespaceInput.value, targetNamespaceUrl, false, false);
 
     // Verify the elementFormDefault is set correctly
     const elementFormSelect = await screen.findByLabelText('Schema attribute elementFormDefault') as HTMLSelectElement;
-    expect(elementFormSelect.value).toBe(elementFormDefault);
+    assertEqual(elementFormSelect.value, elementFormDefault, false, false);
 
     // Verify the attributeFormDefault is set correctly
     const attributeFormSelect = await screen.findByLabelText('Schema attribute attributeFormDefault') as HTMLSelectElement;
-    expect(attributeFormSelect.value).toBe(attributeFormDefault);
+    assertEqual(attributeFormSelect.value, attributeFormDefault, false, false);
   });
 });
 
@@ -1391,12 +1392,12 @@ describe('GraphicalSchemaEditor - XML circular type-reference handling', () => {
     // they reference the same TreeNode type that's already being expanded.
     await screen.findByText('root');
     await waitFor(() => {
-      expect(screen.getAllByText('child')).toHaveLength(2);
+      assertLength(screen.getAllByText('child'), 2, false);
     });
 
     // Every self-referential "child" (type="TreeNode") is stopped and flagged with a Ref badge
     const isRefBadges = await screen.findAllByText('Ref');
-    expect(isRefBadges.length).toBe(2);
+    assertEqual(isRefBadges.length, 2, false, false);
   });
 
   it('does not infinitely recurse for mutually-referential complexTypes', async () => {
@@ -1427,11 +1428,11 @@ describe('GraphicalSchemaEditor - XML circular type-reference handling', () => {
 
     await screen.findByText('start');
     await waitFor(() => {
-      expect(screen.getAllByText('toB').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('toA').length).toBeGreaterThan(0);
+      assertComparison(screen.getAllByText('toB').length, 0, '>', false);
+      assertComparison(screen.getAllByText('toA').length, 0, '>', false);
     });
     // Mutual A <-> B recursion terminates and at least one side is flagged circular.
-    expect((await screen.findAllByText('Ref')).length).toBeGreaterThan(0);
+    assertComparison((await screen.findAllByText('Ref')).length, 0, '>', false);
   });
 
   it('stops expanding a self-referential element ref and flags it as a ref', async () => {
@@ -1454,7 +1455,7 @@ describe('GraphicalSchemaEditor - XML circular type-reference handling', () => {
     await expandAllGraphNodes();
 
     await screen.findAllByText('A');
-    expect(screen.getAllByText('Ref').length).toBe(1);
+    assertEqual(screen.getAllByText('Ref').length, 1, false, false);
   });
 
   it('expands a nested element ref and shows its referenced children', async () => {
@@ -1491,42 +1492,42 @@ describe('GraphicalSchemaEditor - XML circular type-reference handling', () => {
 
     const fieldnames = await screen.findAllByText('fieldname');
     const fieldlabels = await screen.findAllByText('fieldlabel');
-    expect(fieldnames.length).toBeGreaterThan(0);
-    expect(fieldlabels.length).toBeGreaterThan(0);
+    assertComparison(fieldnames.length, 0, '>', false);
+    assertComparison(fieldlabels.length, 0, '>', false);
   });
 
   it('expands real nested datafield refs and shows htmlinput children', async () => {
-    const xsdPath = path.join(__dirname, '..', '..', 'public', 'schemas', 'autodb-v2.xsd');
+    const xsdPath = path.join(process.cwd(), 'public', 'schemas', 'autodb-v2.xsd');
     const xsd = fs.readFileSync(xsdPath, 'utf-8');
     const parsed = parseMarkup(xsd, 'xml') as any;
 
     render(<GraphicalSchemaEditor schema={parsed} schemaLanguage="xml" onChange={() => {}} />);
 
     const datafieldLabel = await screen.findByText('datafield');
-    expect(datafieldLabel).toBeInTheDocument();
+    assertDom(datafieldLabel, 'in-document', undefined, false);
     const datafieldNode = datafieldLabel.closest('.react-flow__node');
-    expect(datafieldNode).toBeTruthy();
+    assertBoolean(datafieldNode, true, false);
 
     const expandButton = within(datafieldNode as HTMLElement).getByTitle('Expand children');
-    expect(expandButton).toBeInTheDocument();
+    assertDom(expandButton, 'in-document', undefined, false);
 
     const beforeHtmlinputCount = screen.queryAllByText('htmlinput').length;
     const beforeFieldnameCount = screen.queryAllByText('fieldname').length;
 
     fireEvent.click(expandButton);
 
-    await waitFor(() => expect(screen.queryAllByText('htmlinput').length).toBeGreaterThan(beforeHtmlinputCount));
+    await waitFor(() => assertComparison(screen.queryAllByText('htmlinput').length, beforeHtmlinputCount, '>', false));
 
     const htmlinputLabels = screen.queryAllByText('htmlinput');
     const newHtmlinputLabel = htmlinputLabels[htmlinputLabels.length - 1];
     const htmlinputNode = newHtmlinputLabel.closest('.react-flow__node');
-    expect(htmlinputNode).toBeTruthy();
+    assertBoolean(htmlinputNode, true, false);
 
     const htmlinputExpandButton = within(htmlinputNode as HTMLElement).getByTitle('Expand children');
-    expect(htmlinputExpandButton).toBeInTheDocument();
+    assertDom(htmlinputExpandButton, 'in-document', undefined, false);
 
-    await waitFor(() => expect(screen.queryAllByText('fieldname').length).toBeGreaterThan(beforeFieldnameCount));
-    expect(screen.queryAllByText('fieldlabel').length).toBeGreaterThan(beforeFieldnameCount);
+    await waitFor(() => assertComparison(screen.queryAllByText('fieldname').length, beforeFieldnameCount, '>', false));
+    assertComparison(screen.queryAllByText('fieldlabel').length, beforeFieldnameCount, '>', false);
   });
 
   it('loads and round-trips xs:annotation/xs:documentation for a simpleType node', async () => {
@@ -1564,14 +1565,14 @@ describe('GraphicalSchemaEditor - XML circular type-reference handling', () => {
     await screen.findByText('SimpleType Editor');
 
     const annotationField = screen.getByLabelText('Annotation') as HTMLTextAreaElement;
-    expect(annotationField).toHaveValue('Existing docs.');
+    assertDom(annotationField, 'value', 'Existing docs.', false);
 
     fireEvent.change(annotationField, { target: { value: 'Updated docs.' } });
     fireEvent.blur(annotationField);
 
     await waitFor(() => {
       const simpleType = latestSchema?.['xs:schema']?.['xs:simpleType']?.[0];
-      expect(simpleType?.['xs:annotation']?.['xs:documentation']?.['#text']).toBe('Updated docs.');
+      assertEqual(simpleType?.['xs:annotation']?.['xs:documentation']?.['#text'], 'Updated docs.', false, false);
     });
   });
 });

@@ -1,6 +1,7 @@
+import { beforeEach, describe, it } from 'node:test';
+import { arrayContaining, assertBoolean, assertCalled, assertCalledTimes, assertComparison, assertContains, assertDom, assertEqual, assertLength, assertMatches, mockFunction, mockMethod } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { TooltipProvider } from './ui/tooltip/tooltip';
 import { waitFor } from '@testing-library/react';
@@ -11,7 +12,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
   it('renders the graphical schema RHS control shell', () => {
     render(<GraphicalSchemaEditor schema={{ type: 'object', properties: {} } as any} onChange={() => {}} />);
 
-    expect(screen.getByLabelText('Graphical schema RHS control')).toBeInTheDocument();
+    assertDom(screen.getByLabelText('Graphical schema RHS control'), 'in-document', undefined, false);
   });
 
   beforeEach(() => {
@@ -43,19 +44,19 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
       fireEvent.click(expandCombinerToggle);
     }
 
-    expect(await screen.findByText('1. Object')).toBeInTheDocument();
-    expect(await screen.findByText('2. String')).toBeInTheDocument();
+    assertDom(await screen.findByText('1. Object'), 'in-document', undefined, false);
+    assertDom(await screen.findByText('2. String'), 'in-document', undefined, false);
   });
 
   it('prints the graph from the sidebar button', async () => {
-    const printSpy = jest.spyOn(window, 'print').mockImplementation(() => {});
+    const printSpy = mockMethod(window, 'print').mock.mockImplementation(() => {});
 
     render(<GraphicalSchemaEditor schema={{ type: 'object', properties: {} } as any} onChange={() => {}} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Print graph/i }));
 
-    await waitFor(() => expect(printSpy).toHaveBeenCalled());
-    printSpy.mockRestore();
+    await waitFor(() => assertCalled(printSpy, false));
+    printSpy.mock.restore();
   });
 
   it('shows Delete Variant in context menu for variant nodes', async () => {
@@ -65,11 +66,11 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(combinerToggles[0]);
 
     const variantNode = document.querySelector('.react-flow__node-variant') as HTMLElement | null;
-    expect(variantNode).toBeTruthy();
+    assertBoolean(variantNode, true, false);
     fireEvent.contextMenu(variantNode!);
 
-    expect(await screen.findByRole('button', { name: 'Delete Variant' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete Property' })).not.toBeInTheDocument();
+    assertDom(await screen.findByRole('button', { name: 'Delete Variant' }), 'in-document', undefined, false);
+    assertDom(screen.queryByRole('button', { name: 'Delete Property' }), 'in-document', undefined, true);
   });
 
   it('shows Add Combiner in context menu for variant nodes', async () => {
@@ -79,10 +80,10 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(combinerToggles[0]);
 
     const variantNode = document.querySelector('.react-flow__node-variant') as HTMLElement | null;
-    expect(variantNode).toBeTruthy();
+    assertBoolean(variantNode, true, false);
     fireEvent.contextMenu(variantNode!);
 
-    expect(await screen.findByRole('button', { name: 'Add Combiner' })).toBeInTheDocument();
+    assertDom(await screen.findByRole('button', { name: 'Add Combiner' }), 'in-document', undefined, false);
   });
 
   it('keeps combiner vertical position stable when expanding variants', async () => {
@@ -111,7 +112,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const combinerToggles = await screen.findAllByTitle(/(Expand|Collapse) variants/i);
     const toggleButton = combinerToggles[0];
     const combinerNode = toggleButton.closest('.react-flow__node') as HTMLElement | null;
-    expect(combinerNode).toBeTruthy();
+    assertBoolean(combinerNode, true, false);
     const combinerId = combinerNode!.getAttribute('data-id') as string;
 
     const parseY = (transform: string | null) => {
@@ -126,9 +127,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     await waitFor(() => {
       const updatedNode = document.querySelector(`.react-flow__node[data-id="${combinerId}"]`) as HTMLElement | null;
-      expect(updatedNode).toBeTruthy();
+      assertBoolean(updatedNode, true, false);
       const yAfter = parseY(updatedNode!.style.transform || null);
-      expect(Math.abs(yAfter - yBefore)).toBeLessThan(1);
+      assertComparison(Math.abs(yAfter - yBefore), 1, '<', false);
     });
   });
 
@@ -151,9 +152,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     };
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.alpha"]')).not.toBeNull();
-      expect(document.querySelector('.react-flow__node[data-id="1.mu"]')).not.toBeNull();
-      expect(document.querySelector('.react-flow__node[data-id="1.zeta"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.alpha"]'), null, false, true);
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.mu"]'), null, false, true);
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.zeta"]'), null, false, true);
     });
 
     const alphaNode = document.querySelector('.react-flow__node[data-id="1.alpha"]') as HTMLElement;
@@ -167,8 +168,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Layout order now follows declaration order (zeta, alpha, mu) rather than alphabetical —
     // this is what makes drag-to-reorder "stick" instead of the layout re-alphabetizing siblings
     // on every relayout.
-    expect(zetaY).toBeLessThan(alphaY);
-    expect(alphaY).toBeLessThan(muY);
+    assertComparison(zetaY, alphaY, '<', false);
+    assertComparison(alphaY, muY, '<', false);
   });
 
 
@@ -192,8 +193,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const combinerToggles = await screen.findAllByTitle(/(Expand|Collapse) variants/i);
     fireEvent.click(combinerToggles[0]);
 
-    expect(screen.queryByTitle('Expand variant')).toBeNull();
-    expect(screen.queryByTitle('Collapse variant')).toBeNull();
+    assertEqual(screen.queryByTitle('Expand variant'), null, false, false);
+    assertEqual(screen.queryByTitle('Collapse variant'), null, false, false);
   });
 
   it('shows Of Type as string for self-hosted-runners tuple array variant', async () => {
@@ -230,9 +231,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const selfHostedVariant = await screen.findByText(/Self-hosted-runners/i);
     fireEvent.click(selfHostedVariant);
 
-    expect(screen.getByLabelText('Type: array')).toBeChecked();
-    expect(screen.getByLabelText('Of Type')).toHaveValue('string');
-    expect(screen.queryByText('+ multipleOf')).toBeNull();
+    assertDom(screen.getByLabelText('Type: array'), 'checked', undefined, false);
+    assertDom(screen.getByLabelText('Of Type'), 'value', 'string', false);
+    assertEqual(screen.queryByText('+ multipleOf'), null, false, false);
   });
 
   it('keeps RHS selected when changing self-hosted-runners variant type', async () => {
@@ -281,16 +282,16 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(numberType);
 
     await waitFor(() => {
-      expect(latestSchema.properties['runs-on'].anyOf[1].type).toContain('array');
-      expect(screen.getByLabelText('Name')).toBeInTheDocument();
-      expect(screen.getByLabelText('Type: number')).toBeChecked();
+      assertContains(latestSchema.properties['runs-on'].anyOf[1].type, 'array');
+      assertDom(screen.getByLabelText('Name'), 'in-document', undefined, false);
+      assertDom(screen.getByLabelText('Type: number'), 'checked', undefined, false);
 
       const runsOnAnyOf = ((latestSchema as any)?.properties?.['runs-on']?.anyOf || []) as any[];
       const hasNumericVariant = runsOnAnyOf.some((entry) => {
         const emittedType = entry?.type;
         return emittedType === 'number' || (Array.isArray(emittedType) && emittedType.includes('number'));
       });
-      expect(hasNumericVariant).toBe(true);
+      assertEqual(hasNumericVariant, true, false, false);
     });
   });
 
@@ -334,8 +335,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     let variantObjectNode: HTMLElement | null = null;
     await waitFor(() => {
       variantObjectNode = document.querySelector('.react-flow__node-variant') as HTMLElement | null;
-      expect(latestSchema.properties.env.oneOf[0].additionalProperties).toBeDefined();
-      expect(variantObjectNode).not.toBeNull();
+      assertBoolean(latestSchema.properties.env.oneOf[0].additionalProperties !== undefined, true, false);
+      assertEqual(variantObjectNode, null, false, true);
     });
     fireEvent.click(variantObjectNode!);
 
@@ -343,17 +344,17 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const apModeSelect = apModeSelects.find(
       (el) => (el as HTMLSelectElement).value === 'schema'
     ) as HTMLSelectElement | undefined;
-    expect(apModeSelect).toBeTruthy();
+    assertBoolean(apModeSelect, true, false);
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id$=".additionalProperties"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id$=".additionalProperties"]'), null, false, true);
     });
 
     fireEvent.change(apModeSelect!, { target: { value: 'false' } });
 
     await waitFor(() => {
       const apSelect = screen.getByRole('combobox', { name: 'additionalProperties' }) as HTMLSelectElement;
-      expect(apSelect.value).toBe('false');
+      assertEqual(apSelect.value, 'false', false, false);
     });
 
   });
@@ -395,18 +396,18 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     let variantObjectNode: HTMLElement | null = null;
     await waitFor(() => {
       variantObjectNode = document.querySelector('.react-flow__node-variant') as HTMLElement | null;
-      expect(variantObjectNode).not.toBeNull();
+      assertEqual(variantObjectNode, null, false, true);
     });
     fireEvent.click(variantObjectNode!);
-    expect(await screen.findByRole('combobox', { name: 'additionalProperties' })).toHaveValue('schema');
+    assertDom(await screen.findByRole('combobox', { name: 'additionalProperties' }), 'value', 'schema', false);
 
     let additionalPropertiesNode: HTMLElement | null = null;
     await waitFor(() => {
       additionalPropertiesNode = document.querySelector('.react-flow__node[data-id$=".additionalProperties"]') as HTMLElement | null;
-      expect(additionalPropertiesNode).not.toBeNull();
+      assertEqual(additionalPropertiesNode, null, false, true);
     });
     fireEvent.click(additionalPropertiesNode!);
-    expect(await screen.findByRole('combobox', { name: 'additionalProperties' })).toHaveValue('false');
+    assertDom(await screen.findByRole('combobox', { name: 'additionalProperties' }), 'value', 'false', false);
   });
 
   it('places synthetic additionalProperties node one rank from its source node', async () => {
@@ -443,7 +444,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     let additionalPropertiesNode: HTMLElement | null = null;
     await waitFor(() => {
       additionalPropertiesNode = document.querySelector('.react-flow__node[data-id$=".additionalProperties"]') as HTMLElement | null;
-      expect(additionalPropertiesNode).not.toBeNull();
+      assertEqual(additionalPropertiesNode, null, false, true);
     });
 
     const parseX = (transform: string | null) => {
@@ -460,14 +461,14 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
       const candidateId = segments.join('.');
       sourceNode = document.querySelector(`.react-flow__node[data-id="${candidateId}"]`) as HTMLElement | null;
     }
-    expect(sourceNode).not.toBeNull();
+    assertEqual(sourceNode, null, false, true);
 
     const sourceX = parseX(sourceNode!.style.transform || null);
     const additionalX = parseX(additionalPropertiesNode!.style.transform || null);
     const rankDeltaX = additionalX - sourceX;
 
-    expect(rankDeltaX).toBeGreaterThan(80);
-    expect(rankDeltaX).toBeLessThan(400);
+    assertComparison(rankDeltaX, 80, '>', false);
+    assertComparison(rankDeltaX, 400, '<', false);
   });
 
   it('resolves $defs and $ref and renders referenced properties', async () => {
@@ -498,9 +499,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     // After dereferencing, the referenced properties should appear in the graph
     const orderIdNode = await screen.findByText('orderId');
-    expect(orderIdNode).toBeInTheDocument();
+    assertDom(orderIdNode, 'in-document', undefined, false);
     const nameNode = await screen.findByText('name');
-    expect(nameNode).toBeInTheDocument();
+    assertDom(nameNode, 'in-document', undefined, false);
   });
 
   it('preserves sibling items enum when resolving $ref for branch_protection_rule types', async () => {
@@ -557,10 +558,10 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(typesNode);
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Type: array')).toBeChecked();
-      expect(screen.getByText('created')).toBeInTheDocument();
-      expect(screen.getByText('edited')).toBeInTheDocument();
-      expect(screen.getByText('deleted')).toBeInTheDocument();
+      assertDom(screen.getByLabelText('Type: array'), 'checked', undefined, false);
+      assertDom(screen.getByText('created'), 'in-document', undefined, false);
+      assertDom(screen.getByText('edited'), 'in-document', undefined, false);
+      assertDom(screen.getByText('deleted'), 'in-document', undefined, false);
     });
   });
 
@@ -590,7 +591,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     // Wait for the schema to update with the new property
     await waitFor(() => {
-      expect(Object.keys(latestSchema.properties)).toContain('foo');
+      assertContains(Object.keys(latestSchema.properties), 'foo');
     });
   });
 
@@ -620,14 +621,14 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     // The new pattern node should appear with a concise label 'pattern'
     const patternNodes = await screen.findAllByText((content) => typeof content === 'string' && content.trim().toLowerCase() === 'pattern');
-    expect(patternNodes.length).toBeGreaterThan(0);
+    assertComparison(patternNodes.length, 0, '>', false);
     // Choose the one that is part of the react-flow node display (if present)
     const patternNode = patternNodes.find(n => n.closest('[data-testid^="rf__node-"]')) || patternNodes[0];
 
     // Selecting the pattern node should show the Pattern Key editor
     fireEvent.click(patternNode);
     const patternKeyInput = await screen.findByLabelText('Pattern Key');
-    expect(patternKeyInput).toBeInTheDocument();
+    assertDom(patternKeyInput, 'in-document', undefined, false);
 
     // Update the pattern key to trigger schema emission
     fireEvent.change(patternKeyInput, { target: { value: '^jobX_' } });
@@ -635,8 +636,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     // And the emitted schema should include a patternProperties entry under jobs with the updated key
     await waitFor(() => {
-      expect((latestSchema.properties.jobs as any).patternProperties).toBeDefined();
-      expect(Object.keys((latestSchema.properties.jobs as any).patternProperties)).toContain('^jobX_');
+      assertBoolean((latestSchema.properties.jobs as any).patternProperties !== undefined, true, false);
+      assertContains(Object.keys((latestSchema.properties.jobs as any).patternProperties), '^jobX_');
     });
   });
 
@@ -682,7 +683,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Wait for the schema to update with the new nested property
     await waitFor(() => {
       const props = latestSchema?.properties?.users?.properties?.profile?.properties?.address?.properties || {};
-      expect(Object.keys(props)).toContain('city');
+      assertContains(Object.keys(props), 'city');
     });
   });
 
@@ -726,8 +727,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Ensure the emitted schema reflects the renamed key
     await waitFor(() => {
       const props = latestSchema?.properties?.users?.properties?.profile?.properties?.address?.properties || {};
-      expect(Object.keys(props)).toContain('city');
-      expect(Object.keys(props)).not.toContain('newProperty1');
+      assertContains(Object.keys(props), 'city');
+      assertContains(Object.keys(props), 'newProperty1', true);
     });
   });
 
@@ -760,8 +761,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Wait for the schema to reflect the renamed key
     await waitFor(() => {
       const props = latestSchema?.properties?.person?.properties || {};
-      expect(Object.keys(props)).toContain('fullName');
-      expect(Object.keys(props)).not.toContain('name');
+      assertContains(Object.keys(props), 'fullName');
+      assertContains(Object.keys(props), 'name', true);
     });
   });
 
@@ -803,8 +804,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Wait for the schema to reflect the rename (no more 'street', now 'city')
     await waitFor(() => {
       const addrProps = latestSchema?.properties?.users?.properties?.profile?.properties?.address?.properties || {};
-      expect(Object.keys(addrProps)).toContain('city');
-      expect(Object.keys(addrProps)).not.toContain('street');
+      assertContains(Object.keys(addrProps), 'city');
+      assertContains(Object.keys(addrProps), 'street', true);
     });
   });
 
@@ -844,7 +845,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     await screen.findByText('C');
 
     // The input should be focused again
-    expect(document.activeElement).toBe(input);
+    assertEqual(document.activeElement, input, false, false);
   });
 
   it('can add an enum value via the full GraphicalSchemaEditor UI', async () => {
@@ -882,7 +883,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Wait for the schema to be updated with the new enum value
     await waitFor(() => {
       const enumArr = latestSchema.properties.roles.items.enum;
-      expect(enumArr).toContain('C');
+      assertContains(enumArr, 'C');
     });
   });
 
@@ -933,9 +934,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(rolesNode2);
 
     // The new enum value should still be present
-    expect(screen.getByText('Y')).toBeInTheDocument();
+    assertDom(screen.getByText('Y'), 'in-document', undefined, false);
     // And in the schema
-    expect(latestSchema.properties.roles.items.enum).toContain('Y');
+    assertContains(latestSchema.properties.roles.items.enum, 'Y');
   });
 
   it('keeps the property editor visible after adding enum with Enter', async () => {
@@ -1042,9 +1043,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     await new Promise(res => setTimeout(res, 800));
     // The property editor (form) should still be visible
-    expect(screen.getByText((content) => content.includes('Enum Values'))).toBeInTheDocument();
+    assertDom(screen.getByText((content) => content.includes('Enum Values')), 'in-document', undefined, false);
     // The new value should appear in the UI
-    expect(screen.getByText('Lactose Intolerant')).toBeInTheDocument();
+    assertDom(screen.getByText('Lactose Intolerant'), 'in-document', undefined, false);
   });
 
   it('adds a new enum value to array items', async () => {
@@ -1073,7 +1074,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(addButton);
 
     // The new value should appear in the UI
-    expect(screen.getByText('C')).toBeInTheDocument();
+    assertDom(screen.getByText('C'), 'in-document', undefined, false);
   });
 
   it('schema contains new enum value after a wait', async () => {
@@ -1108,7 +1109,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     await screen.findByText('Z');
     await waitFor(() => {
       const enumArr = latestSchema.properties.roles.items.enum;
-      expect(enumArr).toContain('Z');
+      assertContains(enumArr, 'Z');
     });
   });
 
@@ -1141,11 +1142,11 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.click(checkbox);
 
     // The checkbox should still be visible
-    expect(screen.getByTestId('enum-checkbox')).toBeInTheDocument();
+    assertDom(screen.getByTestId('enum-checkbox'), 'in-document', undefined, false);
 
     checkbox = await screen.findByTestId('enum-checkbox');
     fireEvent.click(checkbox);
-    expect(screen.getByTestId('enum-values-label')).toBeInTheDocument();
+    assertDom(screen.getByTestId('enum-values-label'), 'in-document', undefined, false);
   });
 
   it('shows description and $comment tooltips on nodes', async () => {
@@ -1164,9 +1165,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     // The nodes should be present
     const bioNode = await screen.findByText('bio');
-    expect(bioNode).toBeInTheDocument();
+    assertDom(bioNode, 'in-document', undefined, false);
     const noteNode = await screen.findByText('note');
-    expect(noteNode).toBeInTheDocument();
+    assertDom(noteNode, 'in-document', undefined, false);
 
     // There should be a description icon and a separate comment icon accessible by aria-label
     const descTrigger = await screen.findByLabelText('Node description');
@@ -1174,13 +1175,13 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     fireEvent.focus(descTrigger);
     // Tooltip content should appear
     const descContent = await screen.findAllByText('Author biography');
-    expect(descContent.length).toBeGreaterThan(0);
+    assertComparison(descContent.length, 0, '>', false);
 
     const commentTrigger = await screen.findByLabelText('Node comment');
     fireEvent.mouseEnter(commentTrigger);
     fireEvent.focus(commentTrigger);
     const commentContent = await screen.findAllByText('Internal note for editors');
-    expect(commentContent.length).toBeGreaterThan(0);
+    assertComparison(commentContent.length, 0, '>', false);
   });
 
   it('renders $comment URL as link in tooltip', async () => {
@@ -1205,51 +1206,51 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     // Find the URL text inside the tooltip and assert at least one visible tooltip instance is a link
     const matches = await screen.findAllByText('https://example.com/foo');
     const visible = matches.find(el => Boolean(el.closest('[data-state="instant-open"]') || el.parentElement?.getAttribute('data-state') === 'instant-open'));
-    expect(visible).toBeTruthy();
+    assertBoolean(visible, true, false);
     const anchor = visible!.closest('a');
-    expect(anchor).toBeTruthy();
-    expect(anchor).toHaveAttribute('href', 'https://example.com/foo');
-    expect(anchor).toHaveAttribute('target', '_blank');
-    expect(String(anchor!.getAttribute('rel'))).toMatch(/noreferrer/);
+    assertBoolean(anchor, true, false);
+    assertDom(anchor, 'attribute', ['href', 'https://example.com/foo'], false);
+    assertDom(anchor, 'attribute', ['target', '_blank'], false);
+    assertMatches(String(anchor!.getAttribute('rel')), /noreferrer/);
   });
 
   it('root node editor restricts type choices to object/array and hides enum/default and shows description/$comment', async () => {
     const testSchema = { type: 'object', properties: {}, description: 'Root desc', $comment: 'Root note' };
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(<GraphicalSchemaEditor schema={testSchema} onChange={onChange} />);
 
     const rootNode = await screen.findByText('Root');
     fireEvent.click(rootNode);
 
     // Types control should only include object and array for root
-    expect(screen.queryByLabelText('Type: string')).toBeNull();
-    expect(screen.queryByLabelText('Type: number')).toBeNull();
-    expect(screen.getByLabelText('Type: object')).toBeInTheDocument();
-    expect(screen.getByLabelText('Type: array')).toBeInTheDocument();
+    assertEqual(screen.queryByLabelText('Type: string'), null, false, false);
+    assertEqual(screen.queryByLabelText('Type: number'), null, false, false);
+    assertDom(screen.getByLabelText('Type: object'), 'in-document', undefined, false);
+    assertDom(screen.getByLabelText('Type: array'), 'in-document', undefined, false);
 
     // Enum checkbox and Default input should not be visible for root
-    expect(screen.queryByTestId('enum-checkbox')).toBeNull();
-    expect(screen.queryByLabelText('Default value')).toBeNull();
+    assertEqual(screen.queryByTestId('enum-checkbox'), null, false, false);
+    assertEqual(screen.queryByLabelText('Default value'), null, false, false);
 
     // Description and $comment fields should be present and prefilled
     const desc = await screen.findByLabelText('Description');
-    expect((desc as HTMLTextAreaElement).value).toBe('Root desc');
+    assertEqual((desc as HTMLTextAreaElement).value, 'Root desc', false, false);
     const comment = await screen.findByLabelText('Comment ($comment)');
-    expect((comment as HTMLInputElement).value).toBe('Root note');
+    assertEqual((comment as HTMLInputElement).value, 'Root note', false, false);
 
     // Editing description should call onChange with updated schema
     fireEvent.change(desc, { target: { value: 'New root description' } });
     fireEvent.blur(desc);
-    expect(onChange).toHaveBeenCalled();
+    assertCalled(onChange, false);
     const nextSchema = onChange.mock.calls[0][0];
-    expect(nextSchema.description).toBe('New root description');
+    assertEqual(nextSchema.description, 'New root description', false, false);
 
     // Editing $comment should call onChange with updated schema
     fireEvent.change(comment, { target: { value: 'Updated note' } });
     fireEvent.blur(comment);
-    expect(onChange).toHaveBeenCalledTimes(2);
+    assertCalledTimes(onChange, 2, false);
     const nextSchema2 = onChange.mock.calls[1][0];
-    expect(nextSchema2.$comment).toBe('Updated note');
+    assertEqual(nextSchema2.$comment, 'Updated note', false, false);
   });
 
   it('object node editor hides enum/default', async () => {
@@ -1267,8 +1268,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const objNode = await screen.findByText('obj');
     fireEvent.click(objNode);
 
-    expect(screen.queryByTestId('enum-checkbox')).toBeNull();
-    expect(screen.queryByLabelText('Default value')).toBeNull();
+    assertEqual(screen.queryByTestId('enum-checkbox'), null, false, false);
+    assertEqual(screen.queryByLabelText('Default value'), null, false, false);
   });
 
   it('non-object node editor shows description and $comment and emits changes', async () => {
@@ -1278,31 +1279,31 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
         note: { type: 'string', description: 'Note desc', $comment: 'Note comment' }
       }
     };
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(<GraphicalSchemaEditor schema={testSchema} onChange={onChange} />);
 
     const noteNode = await screen.findByText('note');
     fireEvent.click(noteNode);
 
     const desc = await screen.findByLabelText('Description');
-    expect((desc as HTMLTextAreaElement).value).toBe('Note desc');
+    assertEqual((desc as HTMLTextAreaElement).value, 'Note desc', false, false);
 
     const comment = await screen.findByLabelText('Comment ($comment)');
-    expect((comment as HTMLInputElement).value).toBe('Note comment');
+    assertEqual((comment as HTMLInputElement).value, 'Note comment', false, false);
 
     // Edit description and assert onChange emitted updated schema
     fireEvent.change(desc, { target: { value: 'Updated note desc' } });
     fireEvent.blur(desc);
-    expect(onChange).toHaveBeenCalled();
+    assertCalled(onChange, false);
     const nextSchema = onChange.mock.calls[0][0];
-    expect((nextSchema.properties.note as any).description).toBe('Updated note desc');
+    assertEqual((nextSchema.properties.note as any).description, 'Updated note desc', false, false);
 
     // Edit $comment and assert emission
     fireEvent.change(comment, { target: { value: 'Edited comment' } });
     fireEvent.blur(comment);
-    expect(onChange).toHaveBeenCalledTimes(2);
+    assertCalledTimes(onChange, 2, false);
     const nextSchema2 = onChange.mock.calls[1][0];
-    expect((nextSchema2.properties.note as any)['$comment']).toBe('Edited comment');
+    assertEqual((nextSchema2.properties.note as any)['$comment'], 'Edited comment', false, false);
   });
 
   it('multi-type editor shows union types and emits array type changes', async () => {
@@ -1312,7 +1313,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
         cond: { type: ['boolean', 'number', 'string'] }
       }
     };
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(<GraphicalSchemaEditor schema={testSchema} onChange={onChange} />);
 
     const condNode = await screen.findByText('cond');
@@ -1321,17 +1322,17 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const boolCheckbox = await screen.findByLabelText('Type: boolean');
     const numCheckbox = await screen.findByLabelText('Type: number');
     const strCheckbox = await screen.findByLabelText('Type: string');
-    expect(boolCheckbox).toBeChecked();
-    expect(numCheckbox).toBeChecked();
-    expect(strCheckbox).toBeChecked();
+    assertDom(boolCheckbox, 'checked', undefined, false);
+    assertDom(numCheckbox, 'checked', undefined, false);
+    assertDom(strCheckbox, 'checked', undefined, false);
 
     // Uncheck 'number'
     fireEvent.click(numCheckbox);
-    expect(onChange).toHaveBeenCalled();
+    assertCalled(onChange, false);
     const nextSchema = onChange.mock.calls[0][0];
-    expect(Array.isArray((nextSchema.properties.cond as any).type)).toBeTruthy();
-    expect((nextSchema.properties.cond as any).type).toEqual(expect.arrayContaining(['boolean', 'string']));
-    expect((nextSchema.properties.cond as any).type).not.toContain('number');
+    assertBoolean(Array.isArray((nextSchema.properties.cond as any).type), true, false);
+    assertEqual((nextSchema.properties.cond as any).type, arrayContaining(['boolean', 'string']), true, false);
+    assertContains((nextSchema.properties.cond as any).type, 'number', true);
   });
 
   it('does not render min/max pills on node', async () => {
@@ -1345,8 +1346,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     const countNode = await screen.findByText('count');
     const countContainer = countNode.closest('[data-testid^="rf__node-"]') as HTMLElement;
-    expect(within(countContainer).queryByLabelText('Badge minimum')).toBeNull();
-    expect(within(countContainer).queryByLabelText('Badge maximum')).toBeNull();
+    assertEqual(within(countContainer).queryByLabelText('Badge minimum'), null, false, false);
+    assertEqual(within(countContainer).queryByLabelText('Badge maximum'), null, false, false);
   });
 
   it('renders format and imported badges', async () => {
@@ -1364,9 +1365,9 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const remoteNode = await screen.findByText('remote');
     const remoteContainer = remoteNode.closest('[data-testid^="rf__node-"]') as HTMLElement;
     // Assert format badge + imported indicator icon
-    expect(within(remoteContainer).getByLabelText('Badge format')).toBeInTheDocument();
+    assertDom(within(remoteContainer).getByLabelText('Badge format'), 'in-document', undefined, false);
     const importedIcon = remoteContainer.querySelector('svg.lucide-link-2');
-    expect(importedIcon).toBeTruthy();
+    assertBoolean(importedIcon, true, false);
   });
 
   it('supports editing union types (type: [..]) via the Types control', async () => {
@@ -1376,7 +1377,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
         if: { type: ['boolean', 'number', 'string'] }
       }
     };
-    const onChange = jest.fn();
+    const onChange = mockFunction();
     render(<GraphicalSchemaEditor schema={testSchema} onChange={onChange} />);
 
     const ifNode = await screen.findByText('if');
@@ -1387,16 +1388,16 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const numCheckbox = await screen.findByLabelText('Type: number') as HTMLInputElement;
     const strCheckbox = await screen.findByLabelText('Type: string') as HTMLInputElement;
 
-    expect(boolCheckbox.checked).toBe(true);
-    expect(numCheckbox.checked).toBe(true);
-    expect(strCheckbox.checked).toBe(true);
+    assertEqual(boolCheckbox.checked, true, false, false);
+    assertEqual(numCheckbox.checked, true, false, false);
+    assertEqual(strCheckbox.checked, true, false, false);
 
     // Uncheck number and ensure an onChange is emitted with the updated type array
     fireEvent.click(numCheckbox);
-    expect(onChange).toHaveBeenCalled();
+    assertCalled(onChange, false);
     const emitted = onChange.mock.calls[0][0];
-    expect((emitted.properties.if as any).type).toEqual(expect.arrayContaining(['boolean','string']));
-    expect((emitted.properties.if as any).type).not.toContain('number');
+    assertEqual((emitted.properties.if as any).type, arrayContaining(['boolean','string']), true, false);
+    assertContains((emitted.properties.if as any).type, 'number', true);
   });
 
   it('renders child nodes when property type is an array including object', async () => {
@@ -1414,7 +1415,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     render(<GraphicalSchemaEditor schema={testSchema} onChange={() => { }} />);
 
     // Child node should be rendered under the 'maybe' node
-    expect(await screen.findByText('child')).toBeInTheDocument();
+    assertDom(await screen.findByText('child'), 'in-document', undefined, false);
   });
 
   it('renders child nodes when type omitted but properties present', async () => {
@@ -1430,7 +1431,7 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     };
     render(<GraphicalSchemaEditor schema={testSchema} onChange={() => { }} />);
 
-    expect(await screen.findByText('inner')).toBeInTheDocument();
+    assertDom(await screen.findByText('inner'), 'in-document', undefined, false);
   });
 
   it('hydrates $ref variant nodes under the correct parent rank', async () => {
@@ -1482,10 +1483,10 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const readNode = document.querySelector(`[data-testid="rf__node-${readId}"]`) as HTMLElement | null;
     const writeNode = document.querySelector(`[data-testid="rf__node-${writeId}"]`) as HTMLElement | null;
 
-    expect(variantNode).toBeTruthy();
-    expect(permissionsNode).toBeTruthy();
-    expect(readNode).toBeTruthy();
-    expect(writeNode).toBeTruthy();
+    assertBoolean(variantNode, true, false);
+    assertBoolean(permissionsNode, true, false);
+    assertBoolean(readNode, true, false);
+    assertBoolean(writeNode, true, false);
 
     const getTranslateX = (el: HTMLElement) => {
       const transform = el.style.transform || '';
@@ -1498,15 +1499,15 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const readX = getTranslateX(readNode!);
     const writeX = getTranslateX(writeNode!);
 
-    expect(Number.isNaN(variantX)).toBe(false);
-    expect(Number.isNaN(permissionsX)).toBe(false);
-    expect(Number.isNaN(readX)).toBe(false);
-    expect(Number.isNaN(writeX)).toBe(false);
+    assertEqual(Number.isNaN(variantX), false, false, false);
+    assertEqual(Number.isNaN(permissionsX), false, false, false);
+    assertEqual(Number.isNaN(readX), false, false, false);
+    assertEqual(Number.isNaN(writeX), false, false, false);
 
     // Parent rank ordering: variant -> permissions -> leaf properties
-    expect(permissionsX).toBeGreaterThan(variantX);
-    expect(readX).toBeGreaterThan(permissionsX);
-    expect(writeX).toBeGreaterThan(permissionsX);
+    assertComparison(permissionsX, variantX, '>', false);
+    assertComparison(readX, permissionsX, '>', false);
+    assertComparison(writeX, permissionsX, '>', false);
   });
 
   it('loads a reduced Schemastore GitHub workflow fixture and maps object children/patternProperties', async () => {
@@ -1516,36 +1517,36 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
 
     // Top-level 'jobs' should exist
     const jobsNode = await screen.findByText('jobs');
-    expect(jobsNode).toBeInTheDocument();
+    assertDom(jobsNode, 'in-document', undefined, false);
 
     // Pattern node for job keys should be present (rendered with concise 'pattern' label)
     const patternNodes = await screen.findAllByText((c) => typeof c === 'string' && c.trim().toLowerCase() === 'pattern');
-    expect(patternNodes.length).toBeGreaterThan(0);
+    assertComparison(patternNodes.length, 0, '>', false);
     const patternNode = patternNodes.find(n => n.closest('[data-testid^="rf__node-"]')) || patternNodes[0];
-    expect(patternNode).toBeInTheDocument();
+    assertDom(patternNode, 'in-document', undefined, false);
 
     // Variants/combiners are icon-first now; assert at least one combiner icon trigger exists.
     const combinerIconTriggers = await screen.findAllByTitle(/(oneOf|anyOf|allOf) —/i);
-    expect(combinerIconTriggers.length).toBeGreaterThan(0);
+    assertComparison(combinerIconTriggers.length, 0, '>', false);
 
     // Also check defaults -> run -> shell
     const defaultsNodes = await screen.findAllByText('defaults');
-    expect(defaultsNodes.length).toBeGreaterThan(0);
+    assertComparison(defaultsNodes.length, 0, '>', false);
     const runMatches  = await screen.findAllByText('run');
-    expect(runMatches.length).toBeGreaterThan(0);
+    assertComparison(runMatches.length, 0, '>', false);
     // Full Schemastore workflow uses 'shell' and 'working-directory' under defaults.run
     const shellMatches = await screen.findAllByText('shell');
-    expect(shellMatches.length).toBeGreaterThan(0);
+    assertComparison(shellMatches.length, 0, '>', false);
 
     // Ensure the jobs patternProperties key appears: check node id/testid includes the regex and confirm via RHS editor when possible
     const desiredRegex = '^[_a-zA-Z][a-zA-Z0-9_-]*$';
     // First, assert there's a node element under jobs whose id starts with the deterministic prefix for pattern nodes (ids are deterministic)
     const hasJobsPatternNode = !!document.querySelector('[data-testid*="rf__node-1.jobs.pattern"]');
-    expect(hasJobsPatternNode).toBe(true);
+    assertEqual(hasJobsPatternNode, true, false, false);
 
     // Also try the Pattern Key editor approach and assert exact regex equality
     const allPatternNodes = await screen.findAllByText((c) => typeof c === 'string' && c.trim().toLowerCase() === 'pattern');
-    expect(allPatternNodes.length).toBeGreaterThan(0);
+    assertComparison(allPatternNodes.length, 0, '>', false);
     let foundPatternExact = false;
     for (const pnode of allPatternNodes) {
       fireEvent.click(pnode);
@@ -1554,18 +1555,18 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
       // Now require exact match of the original regex
       if (val === desiredRegex) { foundPatternExact = true; break; }
     }
-    expect(foundPatternExact).toBe(true);
+    assertEqual(foundPatternExact, true, false, false);
 
     // Combiner behavior is represented by icon+toggle controls.
     const combinerToggles = await screen.findAllByTitle(/(Expand|Collapse) variants/i);
-    expect(combinerToggles.length).toBeGreaterThan(0);
+    assertComparison(combinerToggles.length, 0, '>', false);
   });
 
   it('shows jobs minProperties and exposes maxProperties facet action when selecting jobs node', async () => {
     render(<GraphicalSchemaEditor schema={schemastoreWorkflow as any} onChange={() => { }} />);
 
     const jobsNode = document.querySelector('[data-testid="rf__node-1.jobs"]') as HTMLElement | null;
-    expect(jobsNode).toBeTruthy();
+    assertBoolean(jobsNode, true, false);
     // Keep this to ensure the label exists while selecting by deterministic node id
     await screen.findByText('jobs');
     fireEvent.click(jobsNode!);
@@ -1573,8 +1574,8 @@ describe('GraphicalSchemaEditor - Enum Editing', () => {
     const minPropsInput = await screen.findByLabelText('Min Properties');
     const maxPropsAction = await screen.findByRole('button', { name: '+ Max Properties' });
 
-    expect((minPropsInput as HTMLInputElement).value).toBe('1');
-    expect(maxPropsAction).toBeInTheDocument();
+    assertEqual((minPropsInput as HTMLInputElement).value, '1', false, false);
+    assertDom(maxPropsAction, 'in-document', undefined, false);
   });
 });
 
@@ -1604,12 +1605,12 @@ describe('GraphicalSchemaEditor - circular $ref handling', () => {
     const childNode = await screen.findByText('child');
 
     // The circular re-encounter of the same $ref is stopped and flagged with a Ref badge
-    expect(await screen.findByText('Ref')).toBeInTheDocument();
+    assertDom(await screen.findByText('Ref'), 'in-document', undefined, false);
 
     // The stopped node must not itself expand into another nested "name"/"child" pair
-    expect(screen.getAllByText('name')).toHaveLength(1);
-    expect(screen.getAllByText('child')).toHaveLength(1);
-    expect(childNode).toBeInTheDocument();
+    assertLength(screen.getAllByText('name'), 1, false);
+    assertLength(screen.getAllByText('child'), 1, false);
+    assertDom(childNode, 'in-document', undefined, false);
   });
 
   it('does not infinitely recurse for mutually-referential definitions', async () => {
@@ -1629,6 +1630,6 @@ describe('GraphicalSchemaEditor - circular $ref handling', () => {
     await screen.findByText('start');
     await screen.findByText('b');
     await screen.findByText('a');
-    expect(await screen.findByText('Ref')).toBeInTheDocument();
+    assertDom(await screen.findByText('Ref'), 'in-document', undefined, false);
   });
 });

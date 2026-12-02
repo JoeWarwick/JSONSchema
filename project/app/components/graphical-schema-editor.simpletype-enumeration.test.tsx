@@ -1,6 +1,7 @@
+import { beforeEach, describe, it } from 'node:test';
+import { assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 
 // Covers displaying/editing `xs:enumeration` values on a named top-level `xs:simpleType`'s
@@ -53,14 +54,14 @@ describe('GraphicalSchemaEditor - XML named simpleType restriction enumeration e
     render(<GraphicalSchemaEditor schema={buildSchema()} schemaLanguage="xml" onChange={() => {}} />);
 
     fireEvent.click(await screen.findByText('modelNames'));
-    expect(await screen.findByText('SimpleType Editor')).toBeInTheDocument();
-    expect(await screen.findByLabelText('SimpleType Mode')).toHaveValue('restriction');
+    assertDom(await screen.findByText('SimpleType Editor'), 'in-document', undefined, false);
+    assertDom(await screen.findByLabelText('SimpleType Mode'), 'value', 'restriction', false);
 
-    expect(await screen.findByLabelText('SimpleType enumeration value 1')).toHaveValue('Item');
-    expect(await screen.findByLabelText('SimpleType enumeration value 2')).toHaveValue('Aggregation');
-    expect(await screen.findByLabelText('SimpleType enumeration value 3')).toHaveValue('Audit');
-    expect(await screen.findByLabelText('SimpleType enumeration value 4')).toHaveValue('Rule');
-    expect(await screen.findByLabelText('SimpleType enumeration value 5')).toHaveValue('ItemCategory');
+    assertDom(await screen.findByLabelText('SimpleType enumeration value 1'), 'value', 'Item', false);
+    assertDom(await screen.findByLabelText('SimpleType enumeration value 2'), 'value', 'Aggregation', false);
+    assertDom(await screen.findByLabelText('SimpleType enumeration value 3'), 'value', 'Audit', false);
+    assertDom(await screen.findByLabelText('SimpleType enumeration value 4'), 'value', 'Rule', false);
+    assertDom(await screen.findByLabelText('SimpleType enumeration value 5'), 'value', 'ItemCategory', false);
   });
 
   it('adds, reorders, edits, and removes enumeration values, persisting back to xs:restriction/xs:enumeration', async () => {
@@ -79,18 +80,18 @@ describe('GraphicalSchemaEditor - XML named simpleType restriction enumeration e
 
     await waitFor(() => {
       const enumeration = getModelNames(latestSchema)?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'Item', 'Aggregation', 'Audit', 'Rule', 'ItemCategory', 'CustomKind',
-      ]);
+      ], true, false);
     });
 
     // Move the first value down
     fireEvent.click(await screen.findByLabelText('SimpleType enumeration move down 1'));
     await waitFor(() => {
       const enumeration = getModelNames(latestSchema)?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'Aggregation', 'Item', 'Audit', 'Rule', 'ItemCategory', 'CustomKind',
-      ]);
+      ], true, false);
     });
 
     // Edit a value directly
@@ -98,18 +99,18 @@ describe('GraphicalSchemaEditor - XML named simpleType restriction enumeration e
     fireEvent.change(secondValueInput, { target: { value: 'RenamedItem' } });
     await waitFor(() => {
       const enumeration = getModelNames(latestSchema)?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'Aggregation', 'RenamedItem', 'Audit', 'Rule', 'ItemCategory', 'CustomKind',
-      ]);
+      ], true, false);
     });
 
     // Remove a value
     fireEvent.click(await screen.findByLabelText('SimpleType enumeration remove 3'));
     await waitFor(() => {
       const enumeration = getModelNames(latestSchema)?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'Aggregation', 'RenamedItem', 'Rule', 'ItemCategory', 'CustomKind',
-      ]);
+      ], true, false);
     });
   });
 });

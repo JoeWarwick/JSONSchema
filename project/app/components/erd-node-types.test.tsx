@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { ReactFlowProvider } from 'reactflow';
 import { ErdTableNode } from './erd-node-types';
 import type { ErdTableNodeData } from '../utils/erd-graph';
@@ -20,11 +21,11 @@ describe('ErdTableNode', () => {
       },
     };
     render(<ReactFlowProvider><ErdTableNode data={data} /></ReactFlowProvider>);
-    expect(screen.getByRole('region', { name: 'Table Enrollment' })).toBeInTheDocument();
-    expect(screen.getByText('EnrollmentID')).toBeInTheDocument();
-    expect(screen.getByText('CourseID')).toBeInTheDocument();
-    expect(screen.getByText('Course', { selector: 'div' })).toBeInTheDocument();
-    expect(screen.getByLabelText('key')).toBeInTheDocument();
-    expect(screen.getByLabelText('fk')).toBeInTheDocument();
+    assertDom(screen.getByRole('region', { name: 'Table Enrollment' }), 'in-document', undefined, false);
+    assertDom(screen.getByText('EnrollmentID'), 'in-document', undefined, false);
+    assertDom(screen.getByText('CourseID'), 'in-document', undefined, false);
+    assertDom(screen.getByText('Course', { selector: 'div' }), 'in-document', undefined, false);
+    assertDom(screen.getByLabelText('key'), 'in-document', undefined, false);
+    assertDom(screen.getByLabelText('fk'), 'in-document', undefined, false);
   });
 });

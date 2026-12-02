@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertComparison, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, waitFor, fireEvent } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 
 // Simulates a full drag: mousedown on the node, mousemove by (deltaX, deltaY), mouseup to drop —
@@ -39,9 +40,9 @@ describe('GraphicalSchemaEditor - dragging a parent node moves its children with
     render(<GraphicalSchemaEditor schema={testSchema} onChange={() => {}} />);
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.address"]')).not.toBeNull();
-      expect(document.querySelector('.react-flow__node[data-id="1.address.city"]')).not.toBeNull();
-      expect(document.querySelector('.react-flow__node[data-id="1.address.zip"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.address"]'), null, false, true);
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.address.city"]'), null, false, true);
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.address.zip"]'), null, false, true);
     });
 
     const addressNode = document.querySelector('.react-flow__node[data-id="1.address"]') as HTMLElement;
@@ -59,7 +60,7 @@ describe('GraphicalSchemaEditor - dragging a parent node moves its children with
     // by the *same* graph-space delta as their dragged parent, not a specific screen-pixel amount.
     await waitFor(() => {
       const addressAfter = translateOf(addressNode);
-      expect(Math.abs(addressAfter.x - addressBefore.x)).toBeGreaterThan(1);
+      assertComparison(Math.abs(addressAfter.x - addressBefore.x), 1, '>', false);
     });
 
     const addressAfter = translateOf(addressNode);
@@ -67,11 +68,11 @@ describe('GraphicalSchemaEditor - dragging a parent node moves its children with
     const addressDeltaY = addressAfter.y - addressBefore.y;
 
     const cityAfter = translateOf(cityNode);
-    expect(Math.abs((cityAfter.x - cityBefore.x) - addressDeltaX)).toBeLessThan(1);
-    expect(Math.abs((cityAfter.y - cityBefore.y) - addressDeltaY)).toBeLessThan(1);
+    assertComparison(Math.abs((cityAfter.x - cityBefore.x) - addressDeltaX), 1, '<', false);
+    assertComparison(Math.abs((cityAfter.y - cityBefore.y) - addressDeltaY), 1, '<', false);
 
     const zipAfter = translateOf(zipNode);
-    expect(Math.abs((zipAfter.x - zipBefore.x) - addressDeltaX)).toBeLessThan(1);
-    expect(Math.abs((zipAfter.y - zipBefore.y) - addressDeltaY)).toBeLessThan(1);
+    assertComparison(Math.abs((zipAfter.x - zipBefore.x) - addressDeltaX), 1, '<', false);
+    assertComparison(Math.abs((zipAfter.y - zipBefore.y) - addressDeltaY), 1, '<', false);
   });
 });

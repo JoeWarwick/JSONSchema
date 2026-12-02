@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { resolveSchema, rehydrateSchema } from "~/utils/schema-resolver";
 
 describe('schema-resolver roundtrip (resolve -> edit -> rehydrate)', () => {
@@ -26,10 +28,10 @@ describe('schema-resolver roundtrip (resolve -> edit -> rehydrate)', () => {
     } as any;
 
     const resolved = await resolveSchema(original as any) as any;
-    expect(resolved).toBeTruthy();
-    expect(resolved.type).toBe('object');
+    assertBoolean(resolved, true, false);
+    assertEqual(resolved.type, 'object', false, false);
     // product should be inlined
-    expect(resolved.properties.product).toBeTruthy();
+    assertBoolean(resolved.properties.product, true, false);
     // debug: show resolved product price node
     // eslint-disable-next-line no-console
     console.info('[test debug] resolved.product.price node:', resolved.properties.product.properties.price);
@@ -40,10 +42,10 @@ describe('schema-resolver roundtrip (resolve -> edit -> rehydrate)', () => {
 
     const rehydrated = rehydrateSchema(original as any, edited as any) as any;
     // Ensure it wrote back into root.$defs.product
-    expect(rehydrated.$defs).toBeTruthy();
-    expect(rehydrated.$defs.product).toBeTruthy();
-    expect(rehydrated.$defs.product.properties.price.minimum).toBe(5);
+    assertBoolean(rehydrated.$defs, true, false);
+    assertBoolean(rehydrated.$defs.product, true, false);
+    assertEqual(rehydrated.$defs.product.properties.price.minimum, 5, false, false);
     // original $anchor should be preserved
-    expect(rehydrated.$defs.product.$anchor).toBe('ProductSchema');
+    assertEqual(rehydrated.$defs.product.$anchor, 'ProductSchema', false, false);
   });
 });

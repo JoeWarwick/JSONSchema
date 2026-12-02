@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertContains, assertEqual, assertLength, objectContaining } from '~/test/node-test-helpers';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDbContextFiles } from './csharp-dbcontext-parser';
@@ -16,23 +18,23 @@ function fixtureModel() {
 describe('erdModelToGraph', () => {
   it('creates a laid-out table node for every entity', () => {
     const graph = erdModelToGraph(fixtureModel());
-    expect(graph.nodes).toHaveLength(7);
-    expect(graph.nodes.map((node) => node.id)).toContain('Enrollment');
-    expect(graph.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y))).toBe(true);
+    assertLength(graph.nodes, 7, false);
+    assertContains(graph.nodes.map((node) => node.id), 'Enrollment');
+    assertEqual(graph.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y)), true, false, false);
   });
 
   it('creates directed relationship edges with cardinality labels', () => {
     const graph = erdModelToGraph(fixtureModel());
     const enrollmentCourse = graph.edges.find((edge) => edge.id.startsWith('Enrollment->Course:'));
-    expect(enrollmentCourse).toEqual(expect.objectContaining({ source: 'Enrollment', target: 'Course', label: '* : 1' }));
-    expect(enrollmentCourse?.data?.relationship.foreignKeyColumns).toEqual(['CourseID']);
+    assertEqual(enrollmentCourse, objectContaining({ source: 'Enrollment', target: 'Course', label: '* : 1' }), true, false);
+    assertEqual(enrollmentCourse?.data?.relationship.foreignKeyColumns, ['CourseID'], true, false);
   });
 
   it('attaches relationship edges to the nearest sides of each table', () => {
     const graph = erdModelToGraph(fixtureModel());
     const enrollmentCourse = graph.edges.find((edge) => edge.id.startsWith('Enrollment->Course:'));
-    expect(enrollmentCourse).toEqual(expect.objectContaining({ sourcePosition: 'right', targetPosition: 'left' }));
-    expect(enrollmentCourse).toEqual(expect.objectContaining({ sourceHandle: 'source-right', targetHandle: 'target-left' }));
+    assertEqual(enrollmentCourse, objectContaining({ sourcePosition: 'right', targetPosition: 'left' }), true, false);
+    assertEqual(enrollmentCourse, objectContaining({ sourceHandle: 'source-right', targetHandle: 'target-left' }), true, false);
   });
 
   it('prunes edges whose endpoints are missing from the graph', () => {
@@ -61,6 +63,6 @@ describe('erdModelToGraph', () => {
       diagnostics: [],
     });
 
-    expect(graph.edges).toHaveLength(0);
+    assertLength(graph.edges, 0, false);
   });
 });

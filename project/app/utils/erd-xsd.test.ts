@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertEqual, assertPartial, assertThrows } from '~/test/node-test-helpers';
 import { createErdXmlTemplate, generateErdXsd } from './erd-xsd';
 import type { ErdModel } from '../types/erd';
 
@@ -67,15 +69,14 @@ describe('generateErdXsd', () => {
     const elements = ((authorType?.['xs:sequence'] as Record<string, unknown>)['xs:element']) as Array<Record<string, unknown>>;
     const articles = elements.find((element) => (element['@attributes'] as Record<string, unknown>).name === 'Articles');
 
-    expect(root['@attributes']).toEqual({ name: 'Author', type: 'Entity_authors' });
-    expect(articles?.['@attributes']).toMatchObject({
+    assertEqual(root['@attributes'], { name: 'Author', type: 'Entity_authors' }, true, false);
+    assertPartial(articles?.['@attributes'], {
       name: 'Articles',
       minOccurs: '0',
       maxOccurs: 'unbounded',
-    });
-    expect((articles?.['@attributes'] as Record<string, unknown>).type).not.toBe('Entity_authors');
-    expect((articles?.['xs:annotation'] as Record<string, unknown>)['xs:appinfo'])
-      .toMatchObject({ 'cms:target-table-id': 'articles' });
+    }, false);
+    assertEqual((articles?.['@attributes'] as Record<string, unknown>).type, 'Entity_authors', false, true);
+    assertPartial((articles?.['xs:annotation'] as Record<string, unknown>)['xs:appinfo'], { 'cms:target-table-id': 'articles' }, false);
   });
 
   it('preserves nullable columns and chooses markup, URL and binary editor hints', () => {
@@ -91,31 +92,27 @@ describe('generateErdXsd', () => {
     const referenceType = (schema['xs:complexType'] as Array<Record<string, unknown>>)
       .find((type) => (type['@attributes'] as Record<string, unknown>).name === referenceTypeName);
 
-    expect(byName('BodyHtml')['@attributes']).toMatchObject({ type: 'xs:string', minOccurs: '0' });
-    expect((byName('BodyHtml')['xs:annotation'] as Record<string, unknown>)['xs:appinfo'])
-      .toEqual({ 'ui:widget': 'html' });
-    expect((website['xs:annotation'] as Record<string, unknown>)['xs:appinfo'])
-      .toEqual({ 'ui:widget': 'url' });
-    expect(byName('Image')['@attributes']).toMatchObject({ type: 'xs:string', minOccurs: '0' });
-    expect((byName('Image')['xs:annotation'] as Record<string, unknown>)['xs:appinfo'])
-      .toEqual({ 'ui:widget': 'image' });
-    expect(byName('AuthorId')).toBeUndefined();
-    expect((referenceType?.['xs:sequence'] as Record<string, unknown>)['xs:element'])
-      .toEqual([{ '@attributes': { name: 'Id', type: 'xs:integer', minOccurs: '1' } }]);
+    assertPartial(byName('BodyHtml')['@attributes'], { type: 'xs:string', minOccurs: '0' }, false);
+    assertEqual((byName('BodyHtml')['xs:annotation'] as Record<string, unknown>)['xs:appinfo'], { 'ui:widget': 'html' }, true, false);
+    assertEqual((website['xs:annotation'] as Record<string, unknown>)['xs:appinfo'], { 'ui:widget': 'url' }, true, false);
+    assertPartial(byName('Image')['@attributes'], { type: 'xs:string', minOccurs: '0' }, false);
+    assertEqual((byName('Image')['xs:annotation'] as Record<string, unknown>)['xs:appinfo'], { 'ui:widget': 'image' }, true, false);
+    assertEqual(byName('AuthorId'), undefined, false, false);
+    assertEqual((referenceType?.['xs:sequence'] as Record<string, unknown>)['xs:element'], [{ '@attributes': { name: 'Id', type: 'xs:integer', minOccurs: '1' } }], true, false);
   });
 
   it('requires an entity from the source ERD', () => {
-    expect(() => generateErdXsd(model, 'missing')).toThrow('Select an entity that exists in the ERD');
+    assertThrows(() => generateErdXsd(model, 'missing'), 'Select an entity that exists in the ERD', false);
   });
 
   it('creates a single-root instance template with repeating child collections', () => {
-    expect(createErdXmlTemplate(model, 'authors')).toEqual({
+    assertEqual(createErdXmlTemplate(model, 'authors'), {
       Author: {
         Name: { _text: '' },
         WebsiteUrl: { _text: '' },
         Articles: [],
       },
-    });
+    }, true, false);
   });
 
   it('creates key-only nested references when a relationship closes a cycle', () => {
@@ -127,7 +124,7 @@ describe('generateErdXsd', () => {
       })),
     };
 
-    expect(createErdXmlTemplate(oneToOneModel, 'authors')).toEqual({
+    assertEqual(createErdXmlTemplate(oneToOneModel, 'authors'), {
       Author: {
         Name: { _text: '' },
         WebsiteUrl: { _text: '' },
@@ -138,6 +135,6 @@ describe('generateErdXsd', () => {
           Author: { Id: { _text: '' } },
         },
       },
-    });
+    }, true, false);
   });
 });

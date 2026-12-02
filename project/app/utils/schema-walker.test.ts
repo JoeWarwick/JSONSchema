@@ -1,3 +1,5 @@
+import { beforeEach, describe, test } from 'node:test';
+import { arrayContaining, assertBoolean, assertCalled, assertComparison, assertContains, assertEqual, assertLength, assertPartial, assertThrows, each, mockMethod, objectContaining } from '~/test/node-test-helpers';
 import {
   walkSchema,
   compileSchemaForWalking,
@@ -98,14 +100,14 @@ describe('Schema Walker - Utility Functions', () => {
       depth: 0, maxDepth: 2, path: [], typeName: 'TreeType',
     };
     const node = walkSchema(compiled, context);
-    expect(node.children).toHaveLength(1);
-    expect(node.children[0]).toMatchObject({
+    assertLength(node.children, 1, false);
+    assertPartial(node.children[0], {
       tagName: 'child', elementType: 'TreeType', isCircular: true, children: [],
       schemaObj: childDefinition,
-    });
-    expect(node.children[0].attributes).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'id' })]));
+    }, false);
+    assertEqual(node.children[0].attributes, arrayContaining([objectContaining({ name: 'id' })]), true, false);
     const expanded = walkSchema(compiled, { ...context, path: ['child'], visitedTypes: new Set() });
-    expect(expanded.children[0].tagName).toBe('child');
+    assertEqual(expanded.children[0].tagName, 'child', false, false);
   });
 
   test('simple type facets remain validation metadata, not instance children', () => {
@@ -115,14 +117,14 @@ describe('Schema Walker - Utility Functions', () => {
       rootSchema: schema, compiledSchema: compiled, visitedTypes: new Set(),
       depth: 0, maxDepth: 2, path: [], typeName: 'ColorType',
     });
-    expect(node.enumerations).toEqual(['red', 'green', 'blue']);
-    expect(node.children).toEqual([]);
-    expect(getChildElementsFromType(schema['xs:simpleType'][0], schema)).toEqual([]);
+    assertEqual(node.enumerations, ['red', 'green', 'blue'], true, false);
+    assertEqual(node.children, [], true, false);
+    assertEqual(getChildElementsFromType(schema['xs:simpleType'][0], schema), [], true, false);
   });
 
   test('compiles and walks choice elements and enumerations without console tracing', () => {
-    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
-    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {});
+    const log = mockMethod(console, 'log').mock.mockImplementation(() => {});
+    const debug = mockMethod(console, 'debug').mock.mockImplementation(() => {});
     const restriction = {
       '@attributes': { base: 'xs:string' },
       'xs:enumeration': [
@@ -150,7 +152,7 @@ describe('Schema Walker - Utility Functions', () => {
 
     try {
       const compiled = compileSchemaForWalking(schema['xs:schema']);
-      expect(compiled.getElement('xs:color')).toEqual(schema['xs:schema']['xs:element'][1]);
+      assertEqual(compiled.getElement('xs:color'), schema['xs:schema']['xs:element'][1], true, false);
       const walked = walkSchema(compiled, {
         rootSchema: schema['xs:schema'],
         compiledSchema: compiled,
@@ -160,53 +162,53 @@ describe('Schema Walker - Utility Functions', () => {
         path: [],
       });
 
-      expect(walked.children).toEqual(expect.arrayContaining([
-        expect.objectContaining({ label: 'xs:color', compositorType: 'choice' }),
-      ]));
-      expect(getTypeEnumerations(compiled, 'ColorType')).toEqual(['red', 'blue']);
-      expect(getEnumerationsFromRestriction(restriction)).toEqual(['red', 'blue']);
-      expect(log).not.toHaveBeenCalled();
-      expect(debug).not.toHaveBeenCalled();
+      assertEqual(walked.children, arrayContaining([
+        objectContaining({ label: 'xs:color', compositorType: 'choice' }),
+      ]), true, false);
+      assertEqual(getTypeEnumerations(compiled, 'ColorType'), ['red', 'blue'], true, false);
+      assertEqual(getEnumerationsFromRestriction(restriction), ['red', 'blue'], true, false);
+      assertCalled(log, true);
+      assertCalled(debug, true);
     } finally {
-      log.mockRestore();
-      debug.mockRestore();
+      log.mock.restore();
+      debug.mock.restore();
     }
   });
 
   test('getXmlAttrs should extract @attributes', () => {
     const obj = { '@attributes': { name: 'test', type: 'string' }, other: 'value' };
     const attrs = getXmlAttrs(obj);
-    expect(attrs.name).toBe('test');
-    expect(attrs.type).toBe('string');
+    assertEqual(attrs.name, 'test', false, false);
+    assertEqual(attrs.type, 'string', false, false);
   });
 
   test('getXmlAttrs should return object itself if no @attributes', () => {
     const obj = { name: 'test', type: 'string' };
     const attrs = getXmlAttrs(obj);
-    expect(attrs.name).toBe('test');
-    expect(attrs.type).toBe('string');
+    assertEqual(attrs.name, 'test', false, false);
+    assertEqual(attrs.type, 'string', false, false);
   });
 
   test('getXmlAttrs should return empty object for null/undefined', () => {
-    expect(getXmlAttrs(null)).toEqual({});
-    expect(getXmlAttrs(undefined)).toEqual({});
+    assertEqual(getXmlAttrs(null), {}, true, false);
+    assertEqual(getXmlAttrs(undefined), {}, true, false);
   });
 
   test('detectNamespacePrefix should find xs prefix', () => {
     const prefix = detectNamespacePrefix(testSchema['xs:schema']);
-    expect(prefix).toBe('xs');
+    assertEqual(prefix, 'xs', false, false);
   });
 
   test('detectNamespacePrefix should default to xs', () => {
     const schema = { 'simpleType': { '@attributes': { name: 'Test' } } };
     const prefix = detectNamespacePrefix(schema);
-    expect(prefix).toBe('xs');
+    assertEqual(prefix, 'xs', false, false);
   });
 
   test('detectNamespacePrefix should find xsd prefix', () => {
     const schema = { 'xsd:simpleType': {} };
     const prefix = detectNamespacePrefix(schema);
-    expect(prefix).toBe('xsd');
+    assertEqual(prefix, 'xsd', false, false);
   });
 });
 
@@ -215,40 +217,40 @@ describe('Schema Walker - Type Finding', () => {
 
   test('findTypeInSchema should find complexType', () => {
     const type = findTypeInSchema(schemaObj, 'PersonType');
-    expect(type).toBeTruthy();
+    assertBoolean(type, true, false);
     const attrs = getXmlAttrs(type);
-    expect(attrs.name).toBe('PersonType');
+    assertEqual(attrs.name, 'PersonType', false, false);
   });
 
   test('findTypeInSchema should find simpleType', () => {
     const type = findTypeInSchema(schemaObj, 'ColorType');
-    expect(type).toBeTruthy();
+    assertBoolean(type, true, false);
     const attrs = getXmlAttrs(type);
-    expect(attrs.name).toBe('ColorType');
+    assertEqual(attrs.name, 'ColorType', false, false);
   });
 
   test('findTypeInSchema should strip namespace prefix', () => {
     const type = findTypeInSchema(schemaObj, 'tns:PersonType');
-    expect(type).toBeTruthy();
+    assertBoolean(type, true, false);
     const attrs = getXmlAttrs(type);
-    expect(attrs.name).toBe('PersonType');
+    assertEqual(attrs.name, 'PersonType', false, false);
   });
 
   test('findTypeInSchema should return null for non-existent type', () => {
     const type = findTypeInSchema(schemaObj, 'NonExistent');
-    expect(type).toBeNull();
+    assertEqual(type, null, false, false);
   });
 
   test('findElementInSchema should find global elements', () => {
     const elem = findElementInSchema(schemaObj, 'person');
-    expect(elem).toBeTruthy();
+    assertBoolean(elem, true, false);
     const attrs = getXmlAttrs(elem);
-    expect(attrs.name).toBe('person');
+    assertEqual(attrs.name, 'person', false, false);
   });
 
   test('findElementInSchema should return null for non-existent element', () => {
     const elem = findElementInSchema(schemaObj, 'nonExistent');
-    expect(elem).toBeNull();
+    assertEqual(elem, null, false, false);
   });
 });
 
@@ -259,30 +261,30 @@ describe('Schema Walker - Child Elements', () => {
     const addressType = findTypeInSchema(schemaObj, 'AddressType');
     const children = getChildElementsFromType(addressType);
     
-    expect(children.length).toBe(3);
-    expect(children[0]?.name).toBe('street');
-    expect(children[1]?.name).toBe('city');
-    expect(children[2]?.name).toBe('postalCode');
+    assertEqual(children.length, 3, false, false);
+    assertEqual(children[0]?.name, 'street', false, false);
+    assertEqual(children[1]?.name, 'city', false, false);
+    assertEqual(children[2]?.name, 'postalCode', false, false);
   });
 
   test('getChildElementsFromType should preserve minOccurs and maxOccurs', () => {
     const addressType = findTypeInSchema(schemaObj, 'AddressType');
     const children = getChildElementsFromType(addressType);
     
-    expect(children[0]?.minOccurs).toBe(1);
-    expect(children[2]?.minOccurs).toBe(0);
+    assertEqual(children[0]?.minOccurs, 1, false, false);
+    assertEqual(children[2]?.minOccurs, 0, false, false);
   });
 
   test('getChildElementsFromType should include compositorType', () => {
     const addressType = findTypeInSchema(schemaObj, 'AddressType');
     const children = getChildElementsFromType(addressType);
     
-    expect(children[0]?.compositorType).toBe('sequence');
+    assertEqual(children[0]?.compositorType, 'sequence', false, false);
   });
 
   test('getChildElementsFromType should return empty array for non-type', () => {
     const children = getChildElementsFromType(null);
-    expect(children).toEqual([]);
+    assertEqual(children, [], true, false);
   });
 
   test('getChildElementsFromType should resolve xs:group refs used by facet restrictions', () => {
@@ -309,8 +311,8 @@ describe('Schema Walker - Child Elements', () => {
     };
 
     const children = getChildElementsFromType(schemaObj['xs:simpleType']['xs:restriction'], schemaObj);
-    expect(children.some((child) => String(child.name).endsWith('enumeration'))).toBe(true);
-    expect(children.some((child) => String(child.name).endsWith('length'))).toBe(true);
+    assertEqual(children.some((child) => String(child.name).endsWith('enumeration')), true, false, false);
+    assertEqual(children.some((child) => String(child.name).endsWith('length')), true, false, false);
   });
 
   test('getChildElementsFromType should traverse mixed choice branches for complexTypeModel particles', () => {
@@ -366,14 +368,14 @@ describe('Schema Walker - Child Elements', () => {
     const children = getChildElementsFromType(holderType, schemaObj);
     const names = children.map((child) => String(child.name));
 
-    expect(names).toEqual(expect.arrayContaining([
+    assertEqual(names, arrayContaining([
       'xs:simpleContent',
       'xs:complexContent',
       'xs:all',
       'xs:choice',
       'xs:sequence',
       'xs:attribute',
-    ]));
+    ]), true, false);
   });
 
   test('getChildElementsFromType should propagate optional minOccurs through group refs', () => {
@@ -400,10 +402,10 @@ describe('Schema Walker - Child Elements', () => {
     const attrChild = children.find((child) => String(child.name).endsWith('attribute'));
     const groupChild = children.find((child) => String(child.name).endsWith('group'));
 
-    expect(attrChild).toBeTruthy();
-    expect(groupChild).toBeTruthy();
-    expect(attrChild?.minOccurs).toBe(0);
-    expect(groupChild?.minOccurs).toBe(0);
+    assertBoolean(attrChild, true, false);
+    assertBoolean(groupChild, true, false);
+    assertEqual(attrChild?.minOccurs, 0, false, false);
+    assertEqual(groupChild?.minOccurs, 0, false, false);
   });
 });
 
@@ -412,8 +414,8 @@ describe('Schema Walker - Schema Walking', () => {
 
   test('walkSchema should return SchemaNode', () => {
     const node = walkSchema(compiledSchema, { rootSchema: testSchema['xs:schema'], compiledSchema, visitedTypes: new Set(), depth: 0, maxDepth: 50, path: [] });
-    expect(node).toBeTruthy();
-    expect(node?.nodeType).toBeTruthy();
+    assertBoolean(node, true, false);
+    assertBoolean(node?.nodeType, true, false);
   });
 
   test('walkSchema should memoize expanded type shapes across equivalent walks', () => {
@@ -430,19 +432,19 @@ describe('Schema Walker - Schema Walking', () => {
     const first = walk();
     const second = walk();
 
-    expect(second).not.toBe(first);
-    expect(second.children[0]).toBe(first.children[0]);
+    assertEqual(second, first, false, true);
+    assertEqual(second.children[0], first.children[0], false, false);
   });
 
   test('walkSchema should handle element with type reference', () => {
     const schemaObj = testSchema['xs:schema'];
     const node = walkSchema(compiledSchema, { rootSchema: schemaObj, compiledSchema, visitedTypes: new Set(), depth: 0, maxDepth: 50, path: [] });
     
-    expect(node).toBeTruthy();
-    expect(node?.elementType).toBe('tns:PersonType');
+    assertBoolean(node, true, false);
+    assertEqual(node?.elementType, 'tns:PersonType', false, false);
   });
 
-  test.each(['xs:string', 'UnknownType'])('does not use global declarations as children of %s', (typeName) => {
+  each(test, ['xs:string', 'UnknownType'])('does not use global declarations as children of %s', (typeName) => {
     const node = walkSchema(compiledSchema, {
       rootSchema: testSchema['xs:schema'],
       compiledSchema,
@@ -453,8 +455,8 @@ describe('Schema Walker - Schema Walking', () => {
       path: ['person', 'firstName'],
     });
 
-    expect(node.children).toEqual([]);
-    expect(node.attributes).toEqual([]);
+    assertEqual(node.children, [], true, false);
+    assertEqual(node.attributes, [], true, false);
   });
 
   test('keeps local declarations and inline attributes separate from child elements', () => {
@@ -481,20 +483,20 @@ describe('Schema Walker - Schema Walking', () => {
       path: [],
     });
 
-    expect(node.schemaObj).toBe(schema['xs:complexType']);
-    expect(node.children).toHaveLength(1);
-    expect(node.children[0].schemaObj).toBe(localElement);
-    expect(node.children[0].children).toEqual([]);
-    expect(node.children[0].attributes).toEqual([
-      expect.objectContaining({ name: 'id', type: 'xs:string' }),
-    ]);
+    assertEqual(node.schemaObj, schema['xs:complexType'], false, false);
+    assertLength(node.children, 1, false);
+    assertEqual(node.children[0].schemaObj, localElement, false, false);
+    assertEqual(node.children[0].children, [], true, false);
+    assertEqual(node.children[0].attributes, [
+      objectContaining({ name: 'id', type: 'xs:string' }),
+    ], true, false);
   });
 
   test('walkSchema should prevent infinite recursion with circular references', () => {
     const node = walkSchema(compiledSchema, { rootSchema: testSchema['xs:schema'], compiledSchema, visitedTypes: new Set(), depth: 0, maxDepth: 50, path: [] });
     
     // Should complete without stack overflow
-    expect(node).toBeTruthy();
+    assertBoolean(node, true, false);
   });
 
   test('walkSchema should resolve ref children via global element definition instead of unrelated fallback type', () => {
@@ -533,8 +535,8 @@ describe('Schema Walker - Schema Walking', () => {
     });
 
     const annotationChild = node.children.find((child) => child.tagName === 'xs:annotation');
-    expect(annotationChild).toBeTruthy();
-    expect(annotationChild?.children.some((grand) => grand.tagName === 'documentation')).toBe(true);
+    assertBoolean(annotationChild, true, false);
+    assertEqual(annotationChild?.children.some((grand) => grand.tagName === 'documentation'), true, false, false);
   });
 
   test('walkSchema should not recurse endlessly on repeated element names in the same branch', () => {
@@ -563,7 +565,7 @@ describe('Schema Walker - Schema Walking', () => {
 
     const compiled = compileSchemaForWalking(schema['xs:schema']);
 
-    expect(() => {
+    assertThrows(() => {
       walkSchema(compiled, {
         rootSchema: schema['xs:schema'],
         compiledSchema: compiled,
@@ -573,7 +575,7 @@ describe('Schema Walker - Schema Walking', () => {
         path: [],
         typeName: 'root',
       });
-    }).not.toThrow();
+    }, undefined, true);
   });
 });
 
@@ -585,70 +587,70 @@ describe('Schema Walker - Compiled Schema API', () => {
   });
 
   test('compileSchemaForWalking should create compiled schema', () => {
-    expect(compiled).toBeTruthy();
+    assertBoolean(compiled, true, false);
   });
 
   test('resolveTypeWithHierarchy should get type info', () => {
     const type = resolveTypeWithHierarchy(compiled, 'PersonType');
-    expect(type).toBeTruthy();
-    expect(type?.name).toBe('PersonType');
-    expect(type?.kind).toBe('complexType');
+    assertBoolean(type, true, false);
+    assertEqual(type?.name, 'PersonType', false, false);
+    assertEqual(type?.kind, 'complexType', false, false);
   });
 
   test('expandUnionTypes should handle non-union types', () => {
     const types = expandUnionTypes(compiled, 'PersonType');
-    expect(types.length).toBeGreaterThan(0);
-    expect(types[0]?.name).toBe('PersonType');
+    assertComparison(types.length, 0, '>', false);
+    assertEqual(types[0]?.name, 'PersonType', false, false);
   });
 
   test('getTypeElements should return child elements', () => {
     const elements = getTypeElements(compiled, 'PersonType');
-    expect(elements.length).toBeGreaterThan(0);
+    assertComparison(elements.length, 0, '>', false);
     const names = elements.map((e) => e.name);
-    expect(names).toContain('firstName');
-    expect(names).toContain('lastName');
+    assertContains(names, 'firstName');
+    assertContains(names, 'lastName');
   });
 
   test('getTypeAttributes should return attributes', () => {
     const attrs = getTypeAttributes(compiled, 'PersonType');
-    expect(attrs.length).toBeGreaterThan(0);
+    assertComparison(attrs.length, 0, '>', false);
     const names = attrs.map((a) => a.name);
-    expect(names).toContain('id');
+    assertContains(names, 'id');
   });
 
   test('getTypeEnumerations should return enum values', () => {
     const enums = getTypeEnumerations(compiled, 'ColorType');
-    expect(enums).toEqual(['red', 'green', 'blue']);
+    assertEqual(enums, ['red', 'green', 'blue'], true, false);
   });
 
   test('getTypeEnumerations should return empty array for non-enum type', () => {
     const enums = getTypeEnumerations(compiled, 'PersonType');
-    expect(enums).toEqual([]);
+    assertEqual(enums, [], true, false);
   });
 
   test('getTypeFacets should return validation facets', () => {
     const facets = getTypeFacets(compiled, 'EmailType');
-    expect(facets).toBeTruthy();
-    expect(facets?.minLength).toBe(5);
-    expect(facets?.maxLength).toBe(255);
-    expect(facets?.pattern).toBe('[^@]+@[^@]+');
+    assertBoolean(facets, true, false);
+    assertEqual(facets?.minLength, 5, false, false);
+    assertEqual(facets?.maxLength, 255, false, false);
+    assertEqual(facets?.pattern, '[^@]+@[^@]+', false, false);
   });
 
   test('getTypeFacets should return undefined for type without facets', () => {
     const facets = getTypeFacets(compiled, 'PersonType');
-    expect(facets).toBeUndefined();
+    assertEqual(facets, undefined, false, false);
   });
 
   test('typeExists should check type existence', () => {
-    expect(typeExists(compiled, 'PersonType')).toBe(true);
-    expect(typeExists(compiled, 'NonExistent')).toBe(false);
+    assertEqual(typeExists(compiled, 'PersonType'), true, false, false);
+    assertEqual(typeExists(compiled, 'NonExistent'), false, false, false);
   });
 
   test('getAllTypeNames should return all type names', () => {
     const names = getAllTypeNames(compiled);
-    expect(names).toContain('PersonType');
-    expect(names).toContain('AddressType');
-    expect(names).toContain('ColorType');
+    assertContains(names, 'PersonType');
+    assertContains(names, 'AddressType');
+    assertContains(names, 'ColorType');
   });
 });
 
@@ -663,7 +665,7 @@ describe('Schema Walker - SchemaNode Predicates', () => {
       attributes: [],
       isRequired: true,
     };
-    expect(isRequired(node)).toBe(true);
+    assertEqual(isRequired(node), true, false, false);
   });
 
   test('isRequired should return false for optional occurrence', () => {
@@ -676,7 +678,7 @@ describe('Schema Walker - SchemaNode Predicates', () => {
       attributes: [],
       isRequired: false,
     };
-    expect(isRequired(node)).toBe(false);
+    assertEqual(isRequired(node), false, false, false);
   });
 
   test('canOccurMultipleTimes should return true for unbounded maxOccurs', () => {
@@ -689,7 +691,7 @@ describe('Schema Walker - SchemaNode Predicates', () => {
       attributes: [],
       isRequired: false,
     };
-    expect(canOccurMultipleTimes(node)).toBe(true);
+    assertEqual(canOccurMultipleTimes(node), true, false, false);
   });
 
   test('canOccurMultipleTimes should return true for maxOccurs > 1', () => {
@@ -702,7 +704,7 @@ describe('Schema Walker - SchemaNode Predicates', () => {
       attributes: [],
       isRequired: false,
     };
-    expect(canOccurMultipleTimes(node)).toBe(true);
+    assertEqual(canOccurMultipleTimes(node), true, false, false);
   });
 
   test('canOccurMultipleTimes should return false for maxOccurs = 1', () => {
@@ -715,7 +717,7 @@ describe('Schema Walker - SchemaNode Predicates', () => {
       attributes: [],
       isRequired: false,
     };
-    expect(canOccurMultipleTimes(node)).toBe(false);
+    assertEqual(canOccurMultipleTimes(node), false, false, false);
   });
 });
 
@@ -731,7 +733,7 @@ describe('Schema Walker - Node Labels', () => {
       attributes: [],
       isRequired: true,
     };
-    expect(getNodeLabel(node)).toBe('First Name');
+    assertEqual(getNodeLabel(node), 'First Name', false, false);
   });
 
   test('getNodeLabel should return tagName if label not present', () => {
@@ -744,7 +746,7 @@ describe('Schema Walker - Node Labels', () => {
       attributes: [],
       isRequired: true,
     };
-    expect(getNodeLabel(node)).toBe('firstName');
+    assertEqual(getNodeLabel(node), 'firstName', false, false);
   });
 
   test('getNodeLabel should format camelCase to Title Case', () => {
@@ -759,7 +761,7 @@ describe('Schema Walker - Node Labels', () => {
     };
     // If formatting is implemented, it should handle camelCase
     const label = getNodeLabel(node);
-    expect(label).toBeTruthy();
+    assertBoolean(label, true, false);
   });
 });
 
@@ -768,10 +770,10 @@ describe('Schema Walker - Integration', () => {
     const compiled = compileSchemaForWalking(testSchema['xs:schema']);
     const personType = resolveTypeWithHierarchy(compiled, 'PersonType');
     
-    expect(personType).toBeTruthy();
-    expect(personType?.name).toBe('PersonType');
-    expect(personType?.elements.length).toBeGreaterThan(0);
-    expect(personType?.attributes.length).toBeGreaterThan(0);
+    assertBoolean(personType, true, false);
+    assertEqual(personType?.name, 'PersonType', false, false);
+    assertComparison(personType?.elements.length, 0, '>', false);
+    assertComparison(personType?.attributes.length, 0, '>', false);
   });
 
   test('should resolve type hierarchy with elements and attributes', () => {
@@ -779,8 +781,8 @@ describe('Schema Walker - Integration', () => {
     const elements = getTypeElements(compiled, 'PersonType');
     const attributes = getTypeAttributes(compiled, 'PersonType');
     
-    expect(elements.length).toBeGreaterThan(0);
-    expect(attributes.length).toBeGreaterThan(0);
+    assertComparison(elements.length, 0, '>', false);
+    assertComparison(attributes.length, 0, '>', false);
   });
 
   test('should extract and use facets for validation hints', () => {
@@ -793,7 +795,7 @@ describe('Schema Walker - Integration', () => {
       if (facets.maxLength) hints.push(`Max: ${facets.maxLength}`);
       if (facets.pattern) hints.push(`Pattern: ${facets.pattern}`);
       
-      expect(hints.length).toBeGreaterThan(0);
+      assertComparison(hints.length, 0, '>', false);
     }
   });
 
@@ -805,7 +807,7 @@ describe('Schema Walker - Integration', () => {
     // Get type without namespace prefix
     const type2 = resolveTypeWithHierarchy(compiled, 'PersonType');
     
-    expect(type1?.name).toBe(type2?.name);
+    assertEqual(type1?.name, type2?.name, false, false);
   });
 
   test('should infer inline extension base type for child elements', () => {
@@ -852,7 +854,7 @@ describe('Schema Walker - Integration', () => {
     });
 
     const modelNode = rootNode.children.find((child) => child.tagName === 'Model');
-    expect(modelNode).toBeTruthy();
-    expect(modelNode?.attributes.some((attr) => attr.name === 'version-number')).toBe(true);
+    assertBoolean(modelNode, true, false);
+    assertEqual(modelNode?.attributes.some((attr) => attr.name === 'version-number'), true, false, false);
   });
 });

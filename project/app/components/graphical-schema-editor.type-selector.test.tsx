@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertContains, assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { expandAllGraphNodes } from './test-fixtures/expand-all-nodes';
 
@@ -53,18 +54,18 @@ describe('GraphicalSchemaEditor - XML Type selector dropdown (Simple / My Types)
     fireEvent.click(typeAttributeNodes[typeAttributeNodes.length - 1]);
 
     const select = await screen.findByLabelText('Attribute Type') as HTMLSelectElement;
-    expect(select.tagName).toBe('SELECT');
-    expect(select).toHaveValue('typesType');
+    assertEqual(select.tagName, 'SELECT', false, false);
+    assertDom(select, 'value', 'typesType', false);
 
     const groups = Array.from(select.querySelectorAll('optgroup')).map((g) => g.getAttribute('label'));
-    expect(groups).toEqual(['Simple', 'My Types']);
+    assertEqual(groups, ['Simple', 'My Types'], true, false);
 
     const simpleOptions = Array.from(select.querySelectorAll('optgroup[label="Simple"] option')).map((o) => (o as HTMLOptionElement).value);
-    expect(simpleOptions).toContain('xs:string');
-    expect(simpleOptions).toContain('xs:int');
+    assertContains(simpleOptions, 'xs:string');
+    assertContains(simpleOptions, 'xs:int');
 
     const myTypeOptions = Array.from(select.querySelectorAll('optgroup[label="My Types"] option')).map((o) => (o as HTMLOptionElement).value);
-    expect(myTypeOptions).toEqual(['typesType']);
+    assertEqual(myTypeOptions, ['typesType'], true, false);
   });
 
   it('changing the select to a built-in simple type patches xmlAttributeType directly', async () => {
@@ -78,7 +79,7 @@ describe('GraphicalSchemaEditor - XML Type selector dropdown (Simple / My Types)
     fireEvent.change(select, { target: { value: 'xs:boolean' } });
 
     const attribute = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:attribute']?.[0];
-    expect(attribute?.['@attributes']?.type).toBe('xs:boolean');
+    assertEqual(attribute?.['@attributes']?.type, 'xs:boolean', false, false);
   });
 
   it('switches to a free-text "Custom…" input for a value not present in either group', async () => {
@@ -92,12 +93,12 @@ describe('GraphicalSchemaEditor - XML Type selector dropdown (Simple / My Types)
     fireEvent.change(select, { target: { value: '__custom__' } });
 
     const customInput = await screen.findByLabelText('Attribute Type');
-    expect((customInput as HTMLInputElement).tagName).toBe('INPUT');
+    assertEqual((customInput as HTMLInputElement).tagName, 'INPUT', false, false);
     fireEvent.change(customInput, { target: { value: 'tns:ExternalType' } });
     fireEvent.blur(customInput);
 
     const attribute = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:attribute']?.[0];
-    expect(attribute?.['@attributes']?.type).toBe('tns:ExternalType');
+    assertEqual(attribute?.['@attributes']?.type, 'tns:ExternalType', false, false);
   });
 
   it('renders the Element Type select including complexType names under My Types', async () => {
@@ -106,9 +107,9 @@ describe('GraphicalSchemaEditor - XML Type selector dropdown (Simple / My Types)
 
     fireEvent.click(await screen.findByText('Field'));
     const select = await screen.findByLabelText('Element Type') as HTMLSelectElement;
-    expect(select).toHaveValue('fieldType');
+    assertDom(select, 'value', 'fieldType', false);
 
     const myTypeOptions = Array.from(select.querySelectorAll('optgroup[label="My Types"] option')).map((o) => (o as HTMLOptionElement).value);
-    expect(myTypeOptions).toEqual(['fieldType', 'typesType']);
+    assertEqual(myTypeOptions, ['fieldType', 'typesType'], true, false);
   });
 });

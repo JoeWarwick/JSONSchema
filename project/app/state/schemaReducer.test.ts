@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { arrayContaining, assertBoolean, assertContains, assertEqual, assertMatches } from '~/test/node-test-helpers';
 import schemaReducer, {
   initialSchemaState,
   APPLY_RESOLVED_EDIT,
@@ -62,9 +64,9 @@ describe("schemaReducer rehydrate behavior", () => {
     const state0 = initialSchemaState(sourceWithDefs);
     const state1 = schemaReducer(state0, { type: APPLY_RESOLVED_EDIT, payload: resolvedEditorView });
     const persistable = getPersistableSource(state1) as any;
-    expect(persistable).toBeTruthy();
+    assertBoolean(persistable, true, false);
     // persisted result should still have $defs
-    expect(persistable.$defs).toBeTruthy();
+    assertBoolean(persistable.$defs, true, false);
     // find any def that contains the merged order/items/name structure
     const defs = persistable.$defs as Record<string, any>;
     const hasNestedNamePrice = (obj: any): boolean => {
@@ -78,7 +80,7 @@ describe("schemaReducer rehydrate behavior", () => {
       return false;
     };
     const found = Object.values(defs).some(d => hasNestedNamePrice(d));
-    expect(found).toBe(true);
+    assertEqual(found, true, false, false);
   });
 
   test("APPLY_RESOLVED_EDIT preserves draft-07 definitions for ref dropdown usage", () => {
@@ -117,9 +119,9 @@ describe("schemaReducer rehydrate behavior", () => {
     const state1 = schemaReducer(state0, { type: APPLY_RESOLVED_EDIT, payload: resolvedEditorView });
     const persistable = getPersistableSource(state1) as any;
 
-    expect(persistable).toBeTruthy();
-    expect(persistable.definitions).toBeTruthy();
-    expect(persistable.definitions.concurrency).toBeTruthy();
+    assertBoolean(persistable, true, false);
+    assertBoolean(persistable.definitions, true, false);
+    assertBoolean(persistable.definitions.concurrency, true, false);
   });
 
   test("getPersistableSource prefers the authoritative source over expanded resolved cache", () => {
@@ -155,18 +157,18 @@ describe("schemaReducer rehydrate behavior", () => {
 
     const persistable = getPersistableSource(state0) as any;
 
-    expect(persistable.$defs).toBeTruthy();
-    expect(persistable.properties).toBeUndefined();
-    expect(persistable.resolvedCache).toBeUndefined();
-    expect(persistable.$defs.product.properties.extraField).toBeUndefined();
+    assertBoolean(persistable.$defs, true, false);
+    assertEqual(persistable.properties, undefined, false, false);
+    assertEqual(persistable.resolvedCache, undefined, false, false);
+    assertEqual(persistable.$defs.product.properties.extraField, undefined, false, false);
   });
 
   test("initial resolvedCache for sourceWithDefs contains only 'order' property", () => {
     const state0 = initialSchemaState(sourceWithDefs) as any;
-    expect(state0.resolvedCache).toBeTruthy();
+    assertBoolean(state0.resolvedCache, true, false);
     const props = state0.resolvedCache && (state0.resolvedCache.properties || state0.resolvedCache);
     const keys = props && typeof props === 'object' ? Object.keys(props) : [];
-    expect(keys).toEqual(expect.arrayContaining(["order"]));
+    assertEqual(keys, arrayContaining(["order"]), true, false);
   });
 
   test("rehydration of the provided ecommerce schema preserves $defs and converts inlined copies to $ref", async () => {
@@ -224,19 +226,19 @@ describe("schemaReducer rehydrate behavior", () => {
     const state1 = schemaReducer(state0, { type: APPLY_RESOLVED_EDIT, payload: resolved });
     const persistable = getPersistableSource(state1) as any;
 
-    expect(persistable).toBeTruthy();
+    assertBoolean(persistable, true, false);
     // persisted result should still have $defs and include product/order
-    expect(persistable.$defs).toBeTruthy();
+    assertBoolean(persistable.$defs, true, false);
     const defKeys = Object.keys(persistable.$defs || {});
-    expect(defKeys).toEqual(expect.arrayContaining(["product", "order"]));
+    assertEqual(defKeys, arrayContaining(["product", "order"]), true, false);
 
     // persisted properties should preferably reference the defs for order
     if (persistable.properties && persistable.properties.order) {
       const orderProp = persistable.properties.order;
       // Either a $ref to the defs entry or an object (fallback)
       if (orderProp && typeof orderProp === 'object' && orderProp.$ref) {
-        expect(typeof orderProp.$ref).toBe('string');
-        expect(orderProp.$ref).toMatch(/#\/?\$defs\/?order|#OrderSchema/);
+        assertEqual(typeof orderProp.$ref, 'string', false, false);
+        assertMatches(orderProp.$ref, /#\/?\$defs\/?order|#OrderSchema/);
       }
     }
   });
@@ -297,23 +299,23 @@ describe("schemaReducer rehydrate behavior", () => {
     const state1 = schemaReducer(state0, { type: APPLY_RESOLVED_EDIT, payload: schema5 });
     const persistable = getPersistableSource(state1) as any;
 
-    expect(persistable).toBeTruthy();
-    expect(persistable.$defs).toBeTruthy();
+    assertBoolean(persistable, true, false);
+    assertBoolean(persistable.$defs, true, false);
     const defs = persistable.$defs as Record<string, any>;
-    expect(Object.keys(defs)).toEqual(expect.arrayContaining(["product", "order"]));
+    assertEqual(Object.keys(defs), arrayContaining(["product", "order"]), true, false);
 
     // product def should preserve name/price types
-    expect(defs.product).toBeTruthy();
-    expect(defs.product.properties).toBeTruthy();
-    expect(defs.product.properties.name.type).toBe("string");
+    assertBoolean(defs.product, true, false);
+    assertBoolean(defs.product.properties, true, false);
+    assertEqual(defs.product.properties.name.type, "string", false, false);
 
     // order.items should reference the product def (either by anchor or defs path)
     const orderDef = defs.order;
-    expect(orderDef).toBeTruthy();
+    assertBoolean(orderDef, true, false);
     const itemsNode = orderDef.properties && orderDef.properties.items && orderDef.properties.items.items;
-    expect(itemsNode).toBeTruthy();
+    assertBoolean(itemsNode, true, false);
     if (itemsNode.$ref) {
-      expect(itemsNode.$ref).toMatch(/#\/?\$defs\/?product|#ProductSchema/);
+      assertMatches(itemsNode.$ref, /#\/?\$defs\/?product|#ProductSchema/);
     }
   });
 
@@ -344,19 +346,6 @@ describe("schemaReducer rehydrate behavior", () => {
       }
     } as any;
 
-    const stable = (v: any) => {
-      const sortKeys = (x: any): any => {
-        if (Array.isArray(x)) return x.map(sortKeys);
-        if (x && typeof x === 'object') {
-          const o: Record<string, any> = {};
-          for (const k of Object.keys(x).sort()) o[k] = sortKeys(x[k]);
-          return o;
-        }
-        return x;
-      };
-      return JSON.stringify(sortKeys(v));
-    };
-
     let current = schema4;
     const rounds = 8;
     for (let i = 0; i < rounds; i++) {
@@ -365,10 +354,10 @@ describe("schemaReducer rehydrate behavior", () => {
       const state1 = schemaReducer(state0, { type: APPLY_RESOLVED_EDIT, payload: resolved });
       const persistable = getPersistableSource(state1) as any;
       // Each cycle should preserve $defs and the canonical def keys
-      expect(persistable).toBeTruthy();
-      expect(persistable.$defs).toBeTruthy();
+      assertBoolean(persistable, true, false);
+      assertBoolean(persistable.$defs, true, false);
       const defKeys = Object.keys(persistable.$defs || {});
-      expect(defKeys).toEqual(expect.arrayContaining(["product", "order"]));
+      assertEqual(defKeys, arrayContaining(["product", "order"]), true, false);
       // ensure $defs remain present (we've already asserted keys)
       current = persistable as any;
     }
@@ -437,7 +426,7 @@ describe("schemaReducer rehydrate behavior", () => {
       const canon = canonicalize(persistable);
       if (seen.length > 0) {
         // strict equality against previous canonical form
-        expect(canon).toBe(seen[seen.length - 1]);
+        assertEqual(canon, seen[seen.length - 1], false, false);
         // once equal, idempotence is satisfied; break early
         return;
       }
@@ -480,18 +469,18 @@ describe("schemaReducer rehydrate behavior", () => {
 
     // Initial state should preserve $defs for editor access
     const s0 = initialSchemaState(sourceWithDefinitions) as any;
-    expect(s0.resolvedCache).toBeTruthy();
-    expect((s0.resolvedCache as any).$defs).toBeDefined();
-    expect(Object.keys((s0.resolvedCache as any).$defs || {})).toContain("userProfile");
-    expect(Object.keys((s0.resolvedCache as any).$defs || {})).toContain("address");
+    assertBoolean(s0.resolvedCache, true, false);
+    assertBoolean((s0.resolvedCache as any).$defs !== undefined, true, false);
+    assertContains(Object.keys((s0.resolvedCache as any).$defs || {}), "userProfile");
+    assertContains(Object.keys((s0.resolvedCache as any).$defs || {}), "address");
 
     // After async resolution, $defs should still be present
     const resolved = await resolveSchema(sourceWithDefinitions) as any;
     const s1 = schemaReducer(s0, { type: APPLY_RESOLVED_EDIT, payload: resolved });
-    expect(s1.resolvedCache).toBeTruthy();
-    expect((s1.resolvedCache as any).$defs).toBeDefined();
-    expect(Object.keys((s1.resolvedCache as any).$defs || {})).toContain("userProfile");
-    expect(Object.keys((s1.resolvedCache as any).$defs || {})).toContain("address");
+    assertBoolean(s1.resolvedCache, true, false);
+    assertBoolean((s1.resolvedCache as any).$defs !== undefined, true, false);
+    assertContains(Object.keys((s1.resolvedCache as any).$defs || {}), "userProfile");
+    assertContains(Object.keys((s1.resolvedCache as any).$defs || {}), "address");
   });
 
   test("resolvedCache preserves $defs when source has definitions", async () => {
@@ -514,20 +503,20 @@ describe("schemaReducer rehydrate behavior", () => {
     };
 
     const s0 = initialSchemaState(sourceWithDefs as any) as any;
-    expect(s0.resolvedCache).toBeTruthy();
+    assertBoolean(s0.resolvedCache, true, false);
     // Should preserve $defs
     const cache = s0.resolvedCache as any;
-    expect(cache.$defs).toBeDefined();
-    expect(Object.keys(cache.$defs || {})).toContain("userProfile");
-    expect(Object.keys(cache.$defs || {})).toContain("address");
+    assertBoolean(cache.$defs !== undefined, true, false);
+    assertContains(Object.keys(cache.$defs || {}), "userProfile");
+    assertContains(Object.keys(cache.$defs || {}), "address");
 
     // After async resolution, should still preserve them
     const resolved = await resolveSchema(sourceWithDefs as any) as any;
     const s1 = schemaReducer(s0, { type: APPLY_RESOLVED_EDIT, payload: resolved });
-    expect(s1.resolvedCache).toBeTruthy();
+    assertBoolean(s1.resolvedCache, true, false);
     const cache1 = s1.resolvedCache as any;
-    expect(cache1.$defs).toBeDefined();
-    expect(Object.keys(cache1.$defs || {})).toContain("userProfile");
-    expect(Object.keys(cache1.$defs || {})).toContain("address");
+    assertBoolean(cache1.$defs !== undefined, true, false);
+    assertContains(Object.keys(cache1.$defs || {}), "userProfile");
+    assertContains(Object.keys(cache1.$defs || {}), "address");
   });
 });

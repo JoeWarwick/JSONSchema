@@ -1,6 +1,6 @@
 import React from 'react';
 import { useWorkbenchRuntime, useWorkbenchStorage } from '../state/workbench-context';
-import * as dagreLib from 'dagre';
+import dagreLib from 'dagre';
 import { ContextMenu } from "./ContextMenu";
 import {
   addPropertyToSchema,
@@ -556,10 +556,10 @@ export function GraphicalSchemaEditor({ schema, onChange = () => {}, useTestData
         return;
       }
 
-      // In JSDOM (tests) element measurements are 0; allow rendering in Jest.
+      // In JSDOM (tests) element measurements are 0; allow rendering.
       try {
         // eslint-disable-next-line no-undef
-        if (typeof process !== 'undefined' && process?.env?.JEST_WORKER_ID) {
+        if (typeof process !== 'undefined' && process?.env?.NODE_ENV === 'test') {
           setCanRenderFlow(true);
           return;
         }

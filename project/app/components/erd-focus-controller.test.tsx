@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import ReactFlow, { ReactFlowProvider } from 'reactflow';
 import type { Node } from 'reactflow';
 import type { ErdFocusRequest } from '../types/erd-editor';
@@ -34,12 +35,12 @@ describe('ErdFocusController', () => {
     );
     const { container, rerender } = render(renderGraph([]));
     const viewport = container.querySelector('.react-flow__viewport');
-    expect(viewport).toHaveStyle({ transform: 'translate(0px,0px) scale(1)' });
+    assertDom(viewport, 'style', { transform: 'translate(0px,0px) scale(1)' }, false);
 
     rerender(renderGraph([node]));
 
     await waitFor(() => {
-      expect(viewport).not.toHaveStyle({ transform: 'translate(0px,0px) scale(1)' });
+      assertDom(viewport, 'style', { transform: 'translate(0px,0px) scale(1)' }, true);
     });
   });
 });

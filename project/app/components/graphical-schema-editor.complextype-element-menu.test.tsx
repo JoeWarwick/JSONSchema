@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 
 // Verifies that complexType nodes expose full add actions, while simpleType-backed
@@ -33,15 +34,15 @@ describe('GraphicalSchemaEditor - complexType/element "Add …" context-menu act
     fireEvent.contextMenu(complexTypeLabel);
 
     for (const label of ['Add sequence', 'Add choice', 'Add all', 'Add element', 'Add Attribute', 'Add AttributeGroup']) {
-      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument();
+      assertDom(await screen.findByRole('button', { name: label }), 'in-document', undefined, false);
     }
-    expect(screen.queryByRole('button', { name: 'Convert to ComplexType' })).not.toBeInTheDocument();
+    assertDom(screen.queryByRole('button', { name: 'Convert to ComplexType' }), 'in-document', undefined, true);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add Attribute' }));
 
     await waitFor(() => {
       const complexType = latestSchema['xs:schema']['xs:complexType'][0];
-      expect(complexType['xs:attribute']?.['@attributes']?.name).toBe('attribute1');
+      assertEqual(complexType['xs:attribute']?.['@attributes']?.name, 'attribute1', false, false);
     });
   });
 
@@ -70,16 +71,16 @@ describe('GraphicalSchemaEditor - complexType/element "Add …" context-menu act
     await waitFor(() => {
       const complexType = latestSchema['xs:schema']['xs:complexType'][0];
       const sequence = complexType['xs:complexContent']?.['xs:extension']?.['xs:sequence'];
-      expect(sequence?.['@attributes']?.minOccurs).toBe('1');
-      expect(sequence?.['@attributes']?.maxOccurs).toBe('1');
+      assertEqual(sequence?.['@attributes']?.minOccurs, '1', false, false);
+      assertEqual(sequence?.['@attributes']?.maxOccurs, '1', false, false);
     });
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]'), null, false, true);
     });
 
     fireEvent.click(document.querySelector('.react-flow__node[data-id="1.complexType_0.sequence"]') as Element);
-    expect(await screen.findByText('sequence Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('sequence Editor'), 'in-document', undefined, false);
   });
 
   it('adds an element to a simpleContent-backed NoteType complexType without dragging the tree down', async () => {
@@ -106,7 +107,7 @@ describe('GraphicalSchemaEditor - complexType/element "Add …" context-menu act
 
     await waitFor(() => {
       const complexType = latestSchema['xs:schema']['xs:complexType'][0];
-      expect(complexType['xs:complexContent']?.['xs:extension']?.['xs:sequence']?.['xs:element']?.['@attributes']?.name).toBe('element1');
+      assertEqual(complexType['xs:complexContent']?.['xs:extension']?.['xs:sequence']?.['xs:element']?.['@attributes']?.name, 'element1', false, false);
     });
   });
 
@@ -122,34 +123,34 @@ describe('GraphicalSchemaEditor - complexType/element "Add …" context-menu act
     const elementLabel = await screen.findByText('Root');
     fireEvent.contextMenu(elementLabel);
 
-    expect(await screen.findByRole('button', { name: 'Convert to ComplexType' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add Attribute' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add element' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add AttributeGroup' })).not.toBeInTheDocument();
+    assertDom(await screen.findByRole('button', { name: 'Convert to ComplexType' }), 'in-document', undefined, false);
+    assertDom(screen.queryByRole('button', { name: 'Add Attribute' }), 'in-document', undefined, true);
+    assertDom(screen.queryByRole('button', { name: 'Add element' }), 'in-document', undefined, true);
+    assertDom(screen.queryByRole('button', { name: 'Add AttributeGroup' }), 'in-document', undefined, true);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Convert to ComplexType' }));
 
     await waitFor(() => {
       const element = latestSchema['xs:schema']['xs:element'][0];
-      expect(element['@attributes'].type).toBeUndefined();
-      expect(element['xs:complexType']?.['xs:simpleContent']?.['xs:extension']?.['@attributes']?.base).toBe('xs:string');
+      assertEqual(element['@attributes'].type, undefined, false, false);
+      assertEqual(element['xs:complexType']?.['xs:simpleContent']?.['xs:extension']?.['@attributes']?.base, 'xs:string', false, false);
     });
 
     // Re-open context menu after conversion to verify complexType-only add actions are now available.
     fireEvent.contextMenu(await screen.findByText('Root'));
 
     for (const label of ['Add sequence', 'Add choice', 'Add all', 'Add element', 'Add Attribute', 'Add AttributeGroup']) {
-      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument();
+      assertDom(await screen.findByRole('button', { name: label }), 'in-document', undefined, false);
     }
-    expect(screen.queryByRole('button', { name: 'Convert to ComplexType' })).not.toBeInTheDocument();
+    assertDom(screen.queryByRole('button', { name: 'Convert to ComplexType' }), 'in-document', undefined, true);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add element' }));
 
     await waitFor(() => {
       const element = latestSchema['xs:schema']['xs:element'][0];
-      expect(element['@attributes'].type).toBeUndefined();
+      assertEqual(element['@attributes'].type, undefined, false, false);
       const sequence = element['xs:complexType']?.['xs:complexContent']?.['xs:extension']?.['xs:sequence'];
-      expect(sequence?.['xs:element']?.['@attributes']?.name).toBe('element1');
+      assertEqual(sequence?.['xs:element']?.['@attributes']?.name, 'element1', false, false);
     });
   });
 
@@ -166,6 +167,6 @@ describe('GraphicalSchemaEditor - complexType/element "Add …" context-menu act
     const elementLabel = await screen.findByText('address');
     fireEvent.contextMenu(elementLabel);
 
-    expect(screen.queryByRole('button', { name: 'Convert to ComplexType' })).not.toBeInTheDocument();
+    assertDom(screen.queryByRole('button', { name: 'Convert to ComplexType' }), 'in-document', undefined, true);
   });
 });

@@ -1,6 +1,7 @@
+import { beforeEach, describe, it } from 'node:test';
+import { assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { expandAllGraphNodes } from './test-fixtures/expand-all-nodes';
 
@@ -87,7 +88,7 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
 
   const clickNode = (nodeId: string) => {
     const el = document.querySelector(`.react-flow__node[data-id="${nodeId}"]`);
-    expect(el).not.toBeNull();
+    assertEqual(el, null, false, true);
     fireEvent.click(el as Element);
   };
 
@@ -96,22 +97,22 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
     await expandAllGraphNodes();
 
     fireEvent.click(await screen.findByText('extend-type'));
-    expect(await screen.findByText('Attribute Editor')).toBeInTheDocument();
-    expect(await screen.findByText(/This attribute has an inline SimpleType/)).toBeInTheDocument();
+    assertDom(await screen.findByText('Attribute Editor'), 'in-document', undefined, false);
+    assertDom(await screen.findByText(/This attribute has an inline SimpleType/), 'in-document', undefined, false);
 
     await waitFor(() => {
-      expect(document.querySelector(`.react-flow__node[data-id="${extendTypeSimpleTypeNodeId}"]`)).not.toBeNull();
+      assertEqual(document.querySelector(`.react-flow__node[data-id="${extendTypeSimpleTypeNodeId}"]`), null, false, true);
     });
 
     clickNode(extendTypeSimpleTypeNodeId);
-    expect(await screen.findByText('SimpleType Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('SimpleType Editor'), 'in-document', undefined, false);
 
-    expect(await screen.findByLabelText('SimpleType Mode')).toHaveValue('union');
-    expect(await screen.findByLabelText('SimpleType Union Member Types')).toHaveValue('xs:string');
-    expect(await screen.findByLabelText('SimpleType member 1 Mode')).toHaveValue('restriction');
-    expect(await screen.findByLabelText('SimpleType member 1 enumeration value 1')).toHaveValue('PersistedExtensibleDataObjectBase');
-    expect(await screen.findByLabelText('SimpleType member 1 enumeration value 2')).toHaveValue('ExtensibleDataObjectBase');
-    expect(await screen.findByLabelText('SimpleType member 1 enumeration value 3')).toHaveValue('None');
+    assertDom(await screen.findByLabelText('SimpleType Mode'), 'value', 'union', false);
+    assertDom(await screen.findByLabelText('SimpleType Union Member Types'), 'value', 'xs:string', false);
+    assertDom(await screen.findByLabelText('SimpleType member 1 Mode'), 'value', 'restriction', false);
+    assertDom(await screen.findByLabelText('SimpleType member 1 enumeration value 1'), 'value', 'PersistedExtensibleDataObjectBase', false);
+    assertDom(await screen.findByLabelText('SimpleType member 1 enumeration value 2'), 'value', 'ExtensibleDataObjectBase', false);
+    assertDom(await screen.findByLabelText('SimpleType member 1 enumeration value 3'), 'value', 'None', false);
   });
 
   it('adds, reorders, edits, and removes enumeration values on the nested union member restriction', async () => {
@@ -121,7 +122,7 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
 
     await screen.findByText('extend-type');
     await waitFor(() => {
-      expect(document.querySelector(`.react-flow__node[data-id="${extendTypeSimpleTypeNodeId}"]`)).not.toBeNull();
+      assertEqual(document.querySelector(`.react-flow__node[data-id="${extendTypeSimpleTypeNodeId}"]`), null, false, true);
     });
     clickNode(extendTypeSimpleTypeNodeId);
     await screen.findByLabelText('SimpleType member 1 Mode');
@@ -133,18 +134,18 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
 
     await waitFor(() => {
       const enumeration = getExtendTypeAttr(latestSchema)?.['xs:simpleType']?.['xs:union']?.['xs:simpleType']?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'PersistedExtensibleDataObjectBase', 'ExtensibleDataObjectBase', 'None', 'Custom',
-      ]);
+      ], true, false);
     });
 
     // Move the first value down (swap with second)
     fireEvent.click(await screen.findByLabelText('SimpleType member 1 enumeration move down 1'));
     await waitFor(() => {
       const enumeration = getExtendTypeAttr(latestSchema)?.['xs:simpleType']?.['xs:union']?.['xs:simpleType']?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'ExtensibleDataObjectBase', 'PersistedExtensibleDataObjectBase', 'None', 'Custom',
-      ]);
+      ], true, false);
     });
 
     // Edit a value directly
@@ -152,18 +153,18 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
     fireEvent.change(secondValueInput, { target: { value: 'RenamedBase' } });
     await waitFor(() => {
       const enumeration = getExtendTypeAttr(latestSchema)?.['xs:simpleType']?.['xs:union']?.['xs:simpleType']?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'ExtensibleDataObjectBase', 'RenamedBase', 'None', 'Custom',
-      ]);
+      ], true, false);
     });
 
     // Remove a value
     fireEvent.click(await screen.findByLabelText('SimpleType member 1 enumeration remove 3'));
     await waitFor(() => {
       const enumeration = getExtendTypeAttr(latestSchema)?.['xs:simpleType']?.['xs:union']?.['xs:simpleType']?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual([
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), [
         'ExtensibleDataObjectBase', 'RenamedBase', 'Custom',
-      ]);
+      ], true, false);
     });
   });
 
@@ -174,19 +175,19 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
 
     await screen.findByText('services-used-in');
     await waitFor(() => {
-      expect(document.querySelector(`.react-flow__node[data-id="${servicesSimpleTypeNodeId}"]`)).not.toBeNull();
+      assertEqual(document.querySelector(`.react-flow__node[data-id="${servicesSimpleTypeNodeId}"]`), null, false, true);
     });
     clickNode(servicesSimpleTypeNodeId);
 
-    expect(await screen.findByLabelText('SimpleType Mode')).toHaveValue('list');
-    expect(await screen.findByLabelText('SimpleType has nested simpleType')).toBeChecked();
-    expect(await screen.findByLabelText('SimpleType item Mode')).toHaveValue('restriction');
-    expect(await screen.findByLabelText('SimpleType item enumeration value 4')).toHaveValue('SearchField');
+    assertDom(await screen.findByLabelText('SimpleType Mode'), 'value', 'list', false);
+    assertDom(await screen.findByLabelText('SimpleType has nested simpleType'), 'checked', undefined, false);
+    assertDom(await screen.findByLabelText('SimpleType item Mode'), 'value', 'restriction', false);
+    assertDom(await screen.findByLabelText('SimpleType item enumeration value 4'), 'value', 'SearchField', false);
 
     fireEvent.click(await screen.findByLabelText('SimpleType item enumeration remove 1'));
     await waitFor(() => {
       const enumeration = getServicesAttr(latestSchema)?.['xs:simpleType']?.['xs:list']?.['xs:simpleType']?.['xs:restriction']?.['xs:enumeration'];
-      expect(enumeration.map((e: any) => e['@attributes'].value)).toEqual(['User', 'Tenant', 'SearchField']);
+      assertEqual(enumeration.map((e: any) => e['@attributes'].value), ['User', 'Tenant', 'SearchField'], true, false);
     });
   });
 
@@ -201,16 +202,16 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
 
     await waitFor(() => {
       const attr = getExtendTypeAttr(latestSchema);
-      expect(attr?.['xs:simpleType']).toBeUndefined();
-      expect(attr?.['@attributes']?.type).toBe('xs:string');
+      assertEqual(attr?.['xs:simpleType'], undefined, false, false);
+      assertEqual(attr?.['@attributes']?.type, 'xs:string', false, false);
     });
 
     await waitFor(() => {
-      expect(document.querySelector(`.react-flow__node[data-id="${extendTypeSimpleTypeNodeId}"]`)).toBeNull();
+      assertEqual(document.querySelector(`.react-flow__node[data-id="${extendTypeSimpleTypeNodeId}"]`), null, false, false);
     });
 
     const typeInput = await screen.findByLabelText('Attribute Type') as HTMLInputElement;
-    expect(typeInput).not.toBeDisabled();
+    assertDom(typeInput, 'disabled', undefined, true);
   });
 
   it('adds a default inline SimpleType via the "Add SimpleType" context menu action on an attribute without one', async () => {
@@ -236,17 +237,17 @@ describe('GraphicalSchemaEditor - XML attribute inline simpleType (union/list + 
 
     await waitFor(() => {
       const attr = latestSchema?.['xs:schema']?.['xs:complexType']?.[0]?.['xs:attribute']?.[0];
-      expect(attr?.['@attributes']?.type).toBeUndefined();
-      expect(attr?.['xs:simpleType']?.['xs:restriction']?.['@attributes']?.base).toBe('xs:int');
+      assertEqual(attr?.['@attributes']?.type, undefined, false, false);
+      assertEqual(attr?.['xs:simpleType']?.['xs:restriction']?.['@attributes']?.base, 'xs:int', false, false);
     });
 
     await waitFor(() => {
-      expect(document.querySelector('.react-flow__node[data-id="1.complexType_0.attribute_0.simpleType"]')).not.toBeNull();
+      assertEqual(document.querySelector('.react-flow__node[data-id="1.complexType_0.attribute_0.simpleType"]'), null, false, true);
     });
 
     clickNode('1.complexType_0.attribute_0.simpleType');
-    expect(await screen.findByText('SimpleType Editor')).toBeInTheDocument();
-    expect(await screen.findByLabelText('SimpleType Mode')).toHaveValue('restriction');
-    expect(await screen.findByLabelText('SimpleType Restriction Base')).toHaveValue('xs:int');
+    assertDom(await screen.findByText('SimpleType Editor'), 'in-document', undefined, false);
+    assertDom(await screen.findByLabelText('SimpleType Mode'), 'value', 'restriction', false);
+    assertDom(await screen.findByLabelText('SimpleType Restriction Base'), 'value', 'xs:int', false);
   });
 });

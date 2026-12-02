@@ -1,15 +1,16 @@
+import { describe, it } from 'node:test';
+import { assertComparison, assertDom } from '~/test/node-test-helpers';
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { parseMarkup } from '../utils/markup';
 import { expandNodeByLabel, expandNodeByDataId } from './test-fixtures/expand-all-nodes';
 
 describe('GraphicalSchemaEditor - xs:complexContent/xs:extension', () => {
-  it('expands inherited instruction attributes for xsl:apply-templates', async () => {
-    const xsdPath = path.join(__dirname, '../../public/schemas/schema-for-xslt20.xsd');
+  it('expands inherited instruction attributes for xsl:apply-templates', { timeout: 20000 }, async () => {
+    const xsdPath = path.join(process.cwd(), 'public', 'schemas', 'schema-for-xslt20.xsd');
     const xsd = fs.readFileSync(xsdPath, 'utf-8');
     const parsed = parseMarkup(xsd, 'xml');
 
@@ -17,15 +18,15 @@ describe('GraphicalSchemaEditor - xs:complexContent/xs:extension', () => {
 
     await expandNodeByLabel('apply-templates');
 
-    expect(await screen.findByText('select')).toBeInTheDocument();
-    expect((await screen.findAllByText('version')).length).toBeGreaterThan(0);
+    assertDom(await screen.findByText('select'), 'in-document', undefined, false);
+    assertComparison((await screen.findAllByText('version')).length, 0, '>', false);
     await waitFor(() => {
-      expect(document.querySelectorAll('.react-flow__node[data-id$=".inheritance-group"]').length).toBeGreaterThan(0);
+      assertComparison(document.querySelectorAll('.react-flow__node[data-id$=".inheritance-group"]').length, 0, '>', false);
     });
-  }, 20000);
+  });
 
-  it('expands inherited base-type attributes for an element with an inline complexContent extension', async () => {
-    const xsdPath = path.join(__dirname, '../../public/schemas/EigerModelType.xsd');
+  it('expands inherited base-type attributes for an element with an inline complexContent extension', { timeout: 20000 }, async () => {
+    const xsdPath = path.join(process.cwd(), 'public', 'schemas', 'EigerModelType.xsd');
     const xsd = fs.readFileSync(xsdPath, 'utf-8');
     const parsed = parseMarkup(xsd, 'xml');
 
@@ -43,19 +44,19 @@ describe('GraphicalSchemaEditor - xs:complexContent/xs:extension', () => {
 
     // The Model element's inline complexType uses complexContent/extension base="modelType";
     // its own extra field (PostScript) and the inherited modelType attribute (e.g. "name") should both render.
-    expect(await screen.findByText('PostScript')).toBeInTheDocument();
-    expect((await screen.findAllByText('name')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('version-number')).length).toBeGreaterThan(0);
+    assertDom(await screen.findByText('PostScript'), 'in-document', undefined, false);
+    assertComparison((await screen.findAllByText('name')).length, 0, '>', false);
+    assertComparison((await screen.findAllByText('version-number')).length, 0, '>', false);
 
     // arrayOfType (global complexType) extends modelType via complexContent too.
-    expect(await screen.findByText('arrayOfType')).toBeInTheDocument();
+    assertDom(await screen.findByText('arrayOfType'), 'in-document', undefined, false);
 
     // A decorative background box should be drawn grouping each extending node with its
     // inherited-from-modelType descendants (one for the Model element, one for arrayOfType).
     await waitFor(() => {
       const groupBoxes = document.querySelectorAll('.react-flow__node[data-id$=".inheritance-group"]');
-      expect(groupBoxes.length).toBeGreaterThanOrEqual(2);
+      assertComparison(groupBoxes.length, 2, '>=', false);
     });
-  }, 20000);
+  });
 });
 

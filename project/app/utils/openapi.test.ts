@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertContains, assertEqual, assertLength, assertPartial, assertRejects, assertThrows, each } from '~/test/node-test-helpers';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
 import { readFileSync } from 'fs';
@@ -28,16 +30,16 @@ describe('OpenAPI 3.1 generation', () => {
     const source = await snapshotApiSource(entityFixture());
     const definition = { ...emptyOpenApi(), sources: [source], endpoints: source.proposals, server: 'https://api.example.test/v1' };
     const document = generateOpenApi(definition);
-    expect(source.proposals).toHaveLength(5);
-    expect(source.proposals[0]).toMatchObject({ method: 'get', responseArray: true, path: '/Customers' });
-    expect(source.proposals[2]).toMatchObject({
+    assertLength(source.proposals, 5, false);
+    assertPartial(source.proposals[0], { method: 'get', responseArray: true, path: '/Customers' }, false);
+    assertPartial(source.proposals[2], {
       path: '/Customers/{TenantId}/{Id}',
       parameters: [{ name: 'TenantId', schema: { type: 'string', format: 'uuid' } }, { name: 'Id', schema: { type: 'integer', format: 'int32' } }],
-    });
-    expect(source.schemas.Store_Customers).toMatchObject({
+    }, false);
+    assertPartial(source.schemas.Store_Customers, {
       type: 'object', required: ['TenantId', 'Id', 'Name'],
       properties: { Email: { anyOf: [{ type: 'string' }, { type: 'null' }] } },
-    });
+    }, false);
     const ajv = new Ajv2020({ strict: false, allErrors: true });
     addFormats(ajv);
     // AJV cannot resolve this document's nested dynamic anchor correctly. There
@@ -47,12 +49,12 @@ describe('OpenAPI 3.1 generation', () => {
     const validate = ajv.compile(officialSchema);
     const valid = validate(document);
     if (!valid) throw new Error(JSON.stringify(validate.errors, null, 2));
-    expect(valid).toBe(true);
-    expect(validate.errors).toBeNull();
-    expect(JSON.stringify(document)).toContain('"Location"');
+    assertEqual(valid, true, false, false);
+    assertEqual(validate.errors, null, false, false);
+    assertContains(JSON.stringify(document), '"Location"');
     source.proposals[4].enabled = false;
     const withoutDelete = JSON.stringify(generateOpenApi(definition));
-    expect(withoutDelete).not.toContain('"delete"');
+    assertContains(withoutDelete, '"delete"', true);
   });
 
   it('does not invent a primary key for tables without one', async () => {
@@ -62,9 +64,9 @@ describe('OpenAPI 3.1 generation', () => {
     model.tables[0].columns[2].type = 'CustomValue';
     bench.entries['schema-sculptor-erd'] = JSON.stringify(model);
     const source = await snapshotApiSource(bench);
-    expect(source.proposals).toHaveLength(2);
-    expect(source.diagnostics.join(' ')).toContain('no primary key');
-    expect(source.diagnostics.join(' ')).toContain('Unknown ERD type');
+    assertLength(source.proposals, 2, false);
+    assertContains(source.diagnostics.join(' '), 'no primary key');
+    assertContains(source.diagnostics.join(' '), 'Unknown ERD type');
   });
 
   it('keeps schema sources optional and binds multiple schemas manually', async () => {
@@ -73,15 +75,15 @@ describe('OpenAPI 3.1 generation', () => {
     const b = createWorkbench('yaml', 'b', 'Response');
     b.entries['schema-sculptor-schema'] = '{"type":"object","properties":{"ok":{"type":"boolean"}}}';
     const sources = await Promise.all([snapshotApiSource(a), snapshotApiSource(b)]);
-    expect(sources.every(source => !source.proposals.length)).toBe(true);
+    assertEqual(sources.every(source => !source.proposals.length), true, false, false);
     const document = generateOpenApi({
       ...emptyOpenApi(), sources,
       endpoints: [{ ...newApiEndpoint(), method: 'post', path: '/messages', requestSchema: 'Request', responseSchema: 'Response', status: '201' }],
     });
-    expect(document).toMatchObject({
+    assertPartial(document, {
       paths: { '/messages': { post: { requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/Request' } } } } } } },
-    });
-    expect(generateOpenApi(emptyOpenApi())).toMatchObject({ openapi: '3.1.0', paths: {} });
+    }, false);
+    assertPartial(generateOpenApi(emptyOpenApi()), { openapi: '3.1.0', paths: {} }, false);
   });
 
   it('normalizes legacy definitions, references, tuple arrays and dependencies without changing property names or example data', async () => {
@@ -97,7 +99,7 @@ describe('OpenAPI 3.1 generation', () => {
       dependencies: { item: ['definitions'] }, examples: [{ $ref: 'literal-value', definitions: 1 }],
     });
     const source = await snapshotApiSource(bench);
-    expect(source.schemas.Example).toMatchObject({
+    assertPartial(source.schemas.Example, {
       $defs: { Value: { type: 'string' } },
       properties: {
         definitions: { type: 'string' }, $ref: { type: 'string' },
@@ -105,55 +107,55 @@ describe('OpenAPI 3.1 generation', () => {
         tuple: { prefixItems: [{ type: 'string' }], items: false },
       },
       dependentRequired: { item: ['definitions'] }, examples: [{ $ref: 'literal-value', definitions: 1 }],
-    });
-    expect(() => generateOpenApi({ ...emptyOpenApi(), sources: [source] })).not.toThrow();
+    }, false);
+    assertThrows(() => generateOpenApi({ ...emptyOpenApi(), sources: [source] }), undefined, true);
   });
 
   it('infers YAML instance data only when requested and warns about sample limits', async () => {
     const bench = createWorkbench('yaml', 'yaml', 'Sample');
     bench.entries['schema-sculptor-instance-yaml'] = 'name: Alice\nactive: true';
     const source = await snapshotApiSource(bench, 'instance');
-    expect(source.schemas.Sample).toMatchObject({ properties: { name: { type: 'string' }, active: { type: 'boolean' } } });
-    expect(source.diagnostics.join(' ')).toContain('inferred');
+    assertPartial(source.schemas.Sample, { properties: { name: { type: 'string' }, active: { type: 'boolean' } } }, false);
+    assertContains(source.diagnostics.join(' '), 'inferred');
   });
 
   it('represents XML samples explicitly as lossy JSON contracts including repeated elements and attributes', async () => {
     const bench = createWorkbench('xml', 'xml', 'People');
     bench.entries['schema-sculptor-instance-xml'] = '<people><person id="1"><name>A</name></person><person id="2"><name>B</name></person></people>';
     const source = await snapshotApiSource(bench, 'xml');
-    expect(source.schemas.People).toMatchObject({
+    assertPartial(source.schemas.People, {
       properties: { person: { type: 'array', items: { properties: { '@id': { type: 'string' }, name: { type: 'string' } } } } },
-    });
-    expect(source.diagnostics.join(' ')).toContain('not preserved');
-    expect(source.proposals).toEqual([]);
+    }, false);
+    assertContains(source.diagnostics.join(' '), 'not preserved');
+    assertEqual(source.proposals, [], true, false);
     bench.entries['schema-sculptor-schema-xml'] = JSON.stringify(parseMarkup(
       '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="people" type="xs:string"/></xs:schema>', 'xml',
     ));
-    expect(() => generateOpenApi({ ...emptyOpenApi(), sources: [source] })).not.toThrow();
+    assertThrows(() => generateOpenApi({ ...emptyOpenApi(), sources: [source] }), undefined, true);
   });
 
-  it.each([
+  each(it, [
     { path: 'relative' }, { path: '/bad path' }, { path: '/items/{id}/{id}' },
     { path: '/items/{id' }, { responseSchema: 'Missing' },
     { method: 'get' as const, requestSchema: 'Data' },
     { status: '204' as const, responseSchema: 'Data' },
   ])('rejects invalid endpoint configuration %#', update => {
     const source: ApiSource = { id: 's', workbenchId: 'b', name: 'Data', revision: '', format: 'schema', schemas: { Data: { type: 'string' } }, proposals: [], diagnostics: [] };
-    expect(() => generateOpenApi({
+    assertThrows(() => generateOpenApi({
       ...emptyOpenApi(), sources: [source], endpoints: [{ ...newApiEndpoint(), ...update }],
-    })).toThrow();
+    }), undefined, false);
   });
 
   it('rejects duplicate routes, inconsistent parameter names, operation IDs and schema names', async () => {
     const source = await snapshotApiSource(entityFixture());
     const endpoint = { ...newApiEndpoint(), operationId: 'getOne', path: '/items/{id}' };
     const definition = { ...emptyOpenApi(), endpoints: [endpoint, { ...endpoint, id: 'b' }] };
-    expect(() => generateOpenApi(definition)).toThrow('Duplicate endpoint');
+    assertThrows(() => generateOpenApi(definition), 'Duplicate endpoint', false);
     definition.endpoints[1] = { ...endpoint, path: '/other' };
-    expect(() => generateOpenApi(definition)).toThrow('Duplicate operation ID');
+    assertThrows(() => generateOpenApi(definition), 'Duplicate operation ID', false);
     definition.endpoints[1] = { ...endpoint, operationId: 'putOne', method: 'put', path: '/items/{name}' };
-    expect(() => generateOpenApi(definition)).toThrow('inconsistent parameter');
-    expect(() => generateOpenApi({ ...emptyOpenApi(), sources: [source, source] })).toThrow('duplicated');
+    assertThrows(() => generateOpenApi(definition), 'inconsistent parameter', false);
+    assertThrows(() => generateOpenApi({ ...emptyOpenApi(), sources: [source, source] }), 'duplicated', false);
   });
 
   it('rejects invalid schemas and unresolved/external references before preview or export', async () => {
@@ -162,9 +164,9 @@ describe('OpenAPI 3.1 generation', () => {
       { type: 'object', properties: { default: { $ref: '#/definitions/Missing' } } }]) {
       bench.entries['schema-sculptor-schema'] = JSON.stringify(schema);
       const source = await snapshotApiSource(bench);
-      expect(() => generateOpenApi({ ...emptyOpenApi(), sources: [source] })).toThrow();
+      assertThrows(() => generateOpenApi({ ...emptyOpenApi(), sources: [source] }), undefined, false);
     }
-    expect(() => generateOpenApi({ ...emptyOpenApi(), server: 'file:///secret' })).toThrow('HTTP');
+    assertThrows(() => generateOpenApi({ ...emptyOpenApi(), server: 'file:///secret' }), 'HTTP', false);
   });
 
   it('rejects unsupported scoped IDs, anchors and conflicting legacy maps rather than silently changing meaning', async () => {
@@ -175,17 +177,17 @@ describe('OpenAPI 3.1 generation', () => {
       { dependencies: {}, dependentRequired: {} },
     ]) {
       bench.entries['schema-sculptor-schema'] = JSON.stringify(schema);
-      await expect(snapshotApiSource(bench)).rejects.toThrow('explicit');
+      await assertRejects(snapshotApiSource(bench), 'explicit');
     }
   });
 
   it('round-trips standalone workbenches, tracks dirty content and rejects malformed persisted state', () => {
     const bench = createWorkbench('openapi', 'api', 'API');
-    expect(parseOpenApi(bench.entries[OPENAPI_STORAGE_KEY])).toEqual(emptyOpenApi());
+    assertEqual(parseOpenApi(bench.entries[OPENAPI_STORAGE_KEY]), emptyOpenApi(), true, false);
     const saved = bench.savedContent;
     bench.entries[OPENAPI_STORAGE_KEY] = JSON.stringify({ ...emptyOpenApi(), title: 'Updated' });
-    expect(contentFingerprint(bench)).not.toBe(saved);
-    expect(importWorkbench(exportWorkbench(bench), 'copy').entries).toEqual(bench.entries);
-    expect(() => parseOpenApi('{"version":2}')).toThrow('unsupported');
+    assertEqual(contentFingerprint(bench), saved, false, true);
+    assertEqual(importWorkbench(exportWorkbench(bench), 'copy').entries, bench.entries, true, false);
+    assertThrows(() => parseOpenApi('{"version":2}'), 'unsupported', false);
   });
 });

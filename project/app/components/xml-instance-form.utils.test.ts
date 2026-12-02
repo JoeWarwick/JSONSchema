@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertEqual } from '~/test/node-test-helpers';
 import { resolveInstanceChildData, resolveInstanceChildKey, synchronizeXmlChildOrder } from './xml-instance-form.utils';
 
 describe('resolveInstanceChildData', () => {
@@ -9,7 +11,7 @@ describe('resolveInstanceChildData', () => {
       },
     };
 
-    expect(resolveInstanceChildData('xsl:template', 'xsl:stylesheet', instance, true)).toBe(child);
+    assertEqual(resolveInstanceChildData('xsl:template', 'xsl:stylesheet', instance, true), child, false, false);
   });
 
   it('resolves root values wrapped by a namespaced document element', () => {
@@ -20,8 +22,8 @@ describe('resolveInstanceChildData', () => {
       },
     };
 
-    expect(resolveInstanceChildData('xsl:template', 'xsl:stylesheet', instance, true)).toBe(child);
-    expect(resolveInstanceChildData('template', 'xsl:stylesheet', instance, true)).toBe(child);
+    assertEqual(resolveInstanceChildData('xsl:template', 'xsl:stylesheet', instance, true), child, false, false);
+    assertEqual(resolveInstanceChildData('template', 'xsl:stylesheet', instance, true), child, false, false);
   });
 
   it('does not unwrap non-root instance values', () => {
@@ -31,22 +33,22 @@ describe('resolveInstanceChildData', () => {
       },
     };
 
-    expect(resolveInstanceChildData('child', 'wrapper', instance, false)).toBeUndefined();
+    assertEqual(resolveInstanceChildData('child', 'wrapper', instance, false), undefined, false, false);
   });
 
   it('resolves nested prefixed fields without requiring parsed child-order metadata', () => {
     const child = { '#text': 'Main Street' };
     const instance = { 'tns:street': child };
-    expect(resolveInstanceChildData('street', 'tns:address', instance, false)).toBe(child);
-    expect(resolveInstanceChildKey(instance, 'street')).toBe('tns:street');
-    expect(resolveInstanceChildKey(instance, 'tns:street')).toBe('tns:street');
+    assertEqual(resolveInstanceChildData('street', 'tns:address', instance, false), child, false, false);
+    assertEqual(resolveInstanceChildKey(instance, 'street'), 'tns:street', false, false);
+    assertEqual(resolveInstanceChildKey(instance, 'tns:street'), 'tns:street', false, false);
   });
 
   it('prefers exact names and does not guess among multiple namespace matches', () => {
     const instance = { 'a:name': 'A', 'b:name': 'B' };
-    expect(resolveInstanceChildKey(instance, 'a:name')).toBe('a:name');
-    expect(resolveInstanceChildKey(instance, 'name')).toBeUndefined();
-    expect(resolveInstanceChildKey({ '@name': 'attribute' }, 'name')).toBeUndefined();
+    assertEqual(resolveInstanceChildKey(instance, 'a:name'), 'a:name', false, false);
+    assertEqual(resolveInstanceChildKey(instance, 'name'), undefined, false, false);
+    assertEqual(resolveInstanceChildKey({ '@name': 'attribute' }, 'name'), undefined, false, false);
   });
 
   it('refreshes ordered occurrences from edited values without changing document order', () => {
@@ -60,10 +62,10 @@ describe('resolveInstanceChildData', () => {
       ],
     };
     synchronizeXmlChildOrder(current);
-    expect(current.__childrenInOrder.map(entry => entry.tagName)).toEqual(['tns:item', 'tns:other', 'tns:item']);
-    expect(current.__childrenInOrder[0].value).toBe(current['tns:item'][0]);
-    expect(current.__childrenInOrder[1].value).toBe(current['tns:other']);
-    expect(current.__childrenInOrder[2].value).toBe(current['tns:item'][1]);
-    expect(resolveInstanceChildData('item', 'root', current, false)).toEqual(current['tns:item']);
+    assertEqual(current.__childrenInOrder.map(entry => entry.tagName), ['tns:item', 'tns:other', 'tns:item'], true, false);
+    assertEqual(current.__childrenInOrder[0].value, current['tns:item'][0], false, false);
+    assertEqual(current.__childrenInOrder[1].value, current['tns:other'], false, false);
+    assertEqual(current.__childrenInOrder[2].value, current['tns:item'][1], false, false);
+    assertEqual(resolveInstanceChildData('item', 'root', current, false), current['tns:item'], true, false);
   });
 });

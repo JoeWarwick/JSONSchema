@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom, assertEqual } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from './graphical-schema-editor';
 import { expandAllGraphNodes } from './test-fixtures/expand-all-nodes';
 
@@ -44,7 +45,7 @@ describe('GraphicalSchemaEditor - XML attribute default value & required toggle 
     render(<GraphicalSchemaEditor schema={buildSchema()} schemaLanguage="xml" onChange={() => {}} />);
     await expandAllGraphNodes();
 
-    expect(await screen.findByText('kind')).toBeInTheDocument();
+    assertDom(await screen.findByText('kind'), 'in-document', undefined, false);
   });
 
   it('shows the default value pre-expanded and read-only for a referenced attributeGroup attribute', async () => {
@@ -70,8 +71,8 @@ describe('GraphicalSchemaEditor - XML attribute default value & required toggle 
     // "cstype-name" label; click the referenced (read-only) copy.
     const labels = await screen.findAllByText('cstype-name');
     fireEvent.click(labels[labels.length - 1]);
-    expect(await screen.findByText('Attribute Editor')).toBeInTheDocument();
-    expect(await screen.findByLabelText('Attribute Default Value')).toHaveValue('MetaData');
+    assertDom(await screen.findByText('Attribute Editor'), 'in-document', undefined, false);
+    assertDom(await screen.findByLabelText('Attribute Default Value'), 'value', 'MetaData', false);
   });
 
   it('toggles the "required" badge on and off, updating xmlAttributeUse', async () => {
@@ -80,20 +81,20 @@ describe('GraphicalSchemaEditor - XML attribute default value & required toggle 
     await expandAllGraphNodes();
 
     fireEvent.click(await screen.findByText('label'));
-    expect(await screen.findByText('Attribute Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('Attribute Editor'), 'in-document', undefined, false);
 
     const toggle = await screen.findByLabelText('Toggle Required');
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    assertDom(toggle, 'attribute', ['aria-pressed', 'false'], false);
 
     fireEvent.click(toggle);
     await waitFor(() => {
-      expect(getAttr(latestSchema, 1)?.['@attributes']?.use).toBe('required');
+      assertEqual(getAttr(latestSchema, 1)?.['@attributes']?.use, 'required', false, false);
     });
-    expect(await screen.findByLabelText('Toggle Required')).toHaveAttribute('aria-pressed', 'true');
+    assertDom(await screen.findByLabelText('Toggle Required'), 'attribute', ['aria-pressed', 'true'], false);
 
     fireEvent.click(await screen.findByLabelText('Toggle Required'));
     await waitFor(() => {
-      expect(getAttr(latestSchema, 1)?.['@attributes']?.use).toBe('optional');
+      assertEqual(getAttr(latestSchema, 1)?.['@attributes']?.use, 'optional', false, false);
     });
   });
 
@@ -103,10 +104,10 @@ describe('GraphicalSchemaEditor - XML attribute default value & required toggle 
     await expandAllGraphNodes();
 
     fireEvent.click(await screen.findByText('label'));
-    expect(await screen.findByText('Attribute Editor')).toBeInTheDocument();
+    assertDom(await screen.findByText('Attribute Editor'), 'in-document', undefined, false);
 
     // No default yet: shows the compact toggle badge, not an input.
-    expect(screen.queryByLabelText('Attribute Default Value')).not.toBeInTheDocument();
+    assertDom(screen.queryByLabelText('Attribute Default Value'), 'in-document', undefined, true);
     fireEvent.click(await screen.findByLabelText('Add Default Value'));
 
     const input = await screen.findByLabelText('Attribute Default Value');
@@ -114,13 +115,13 @@ describe('GraphicalSchemaEditor - XML attribute default value & required toggle 
     fireEvent.blur(input);
 
     await waitFor(() => {
-      expect(getAttr(latestSchema, 1)?.['@attributes']?.default).toBe('fallback');
+      assertEqual(getAttr(latestSchema, 1)?.['@attributes']?.default, 'fallback', false, false);
     });
 
     fireEvent.click(await screen.findByLabelText('Remove Default Value'));
     await waitFor(() => {
-      expect(getAttr(latestSchema, 1)?.['@attributes']?.default).toBeUndefined();
+      assertEqual(getAttr(latestSchema, 1)?.['@attributes']?.default, undefined, false, false);
     });
-    expect(screen.queryByLabelText('Attribute Default Value')).not.toBeInTheDocument();
+    assertDom(screen.queryByLabelText('Attribute Default Value'), 'in-document', undefined, true);
   });
 });

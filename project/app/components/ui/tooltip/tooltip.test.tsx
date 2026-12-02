@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertComparison } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './tooltip';
@@ -30,17 +32,17 @@ describe('Tooltip behavior', () => {
     fireEvent.mouseEnter(t1);
     fireEvent.focus(t1);
     const firstMatches = await screen.findAllByText('first tooltip content');
-    expect(firstMatches.length).toBeGreaterThan(0);
+    assertComparison(firstMatches.length, 0, '>', false);
     // At least one match should be part of an open tooltip
-    expect(firstMatches.some(el => Boolean(el.closest('[data-state="instant-open"]') || el.parentElement?.getAttribute('data-state') === 'instant-open'))).toBeTruthy();
+    assertBoolean(firstMatches.some(el => Boolean(el.closest('[data-state="instant-open"]') || el.parentElement?.getAttribute('data-state') === 'instant-open')), true, false);
 
     // Hover second trigger -> first should close, second should open
     fireEvent.mouseEnter(t2);
     fireEvent.focus(t2);
     const secondMatches = await screen.findAllByText('second tooltip content');
-    expect(secondMatches.length).toBeGreaterThan(0);
+    assertComparison(secondMatches.length, 0, '>', false);
     // Ensure no first tooltip matches are open anymore
     const stillOpenFirst = (await screen.queryAllByText('first tooltip content')).some(el => Boolean(el.closest('[data-state="instant-open"]') || el.parentElement?.getAttribute('data-state') === 'instant-open'));
-    expect(stillOpenFirst).toBeFalsy();
+    assertBoolean(stillOpenFirst, false, false);
   });
 });

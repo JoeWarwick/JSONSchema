@@ -1,6 +1,7 @@
+import { beforeEach, describe, it } from 'node:test';
+import { assertBoolean, assertCalled, assertComparison, assertDom, assertEqual, mockFunction } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { SchemaEditorForm } from './schema-editor-form';
 import { TooltipProvider } from "./ui/tooltip/tooltip";
 
@@ -28,7 +29,7 @@ describe('SchemaEditorForm UI', () => {
         }
       }
     } as any;
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
     const isSchemaImportedStub = (n: any) => !!(n && (n.$ref || n.__from || (Array.isArray(n?.allOf) && n.allOf.some((e: any) => e.$ref))));
     render(
       <TooltipProvider>
@@ -38,8 +39,8 @@ describe('SchemaEditorForm UI', () => {
 
     const objectButtons = await screen.findAllByRole('button', { name: /Object/i });
     // Root type button should be visible
-    expect(objectButtons.length).toBeGreaterThan(0);
-    expect(objectButtons[0]).toBeInTheDocument();
+    assertComparison(objectButtons.length, 0, '>', false);
+    assertDom(objectButtons[0], 'in-document', undefined, false);
   });
 
   it('resolves $defs/$ref and renders root as object when given unresolved schema', async () => {
@@ -82,7 +83,7 @@ describe('SchemaEditorForm UI', () => {
       resolved = (unresolved.$defs as any)[key] || resolved;
     }
 
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
     const isSchemaImportedStub = (n: any) => !!(n && (n.$ref || n.__from || (Array.isArray(n?.allOf) && n.allOf.some((e: any) => e && typeof e === 'object' && e.$ref))));
     render(
       <TooltipProvider>
@@ -92,13 +93,13 @@ describe('SchemaEditorForm UI', () => {
 
     const objectButtons = await screen.findAllByRole('button', { name: /Object/i });
     // Root type button should exist
-    expect(objectButtons.length).toBeGreaterThan(0);
-    expect(objectButtons[0]).toBeInTheDocument();
+    assertComparison(objectButtons.length, 0, '>', false);
+    assertDom(objectButtons[0], 'in-document', undefined, false);
   });
 
   it('allows adding patternProperties when Strict mode (additionalProperties:false) is on and hides Add Property', async () => {
     const schema = { type: 'object', additionalProperties: false } as any;
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
 
     render(
       <TooltipProvider>
@@ -107,17 +108,17 @@ describe('SchemaEditorForm UI', () => {
     );
 
     // Add Property should be hidden
-    expect(screen.queryByRole('button', { name: /Add Property/i })).toBeNull();
+    assertEqual(screen.queryByRole('button', { name: /Add Property/i }), null, false, false);
 
     // + pattern property should still be available
     const patternBtn = screen.getByRole('button', { name: /pattern property/i });
-    expect(patternBtn).toBeInTheDocument();
+    assertDom(patternBtn, 'in-document', undefined, false);
 
     // Clicking it should call onChange and add patternProperties
     fireEvent.click(patternBtn);
-    expect(handleChange).toHaveBeenCalled();
+    assertCalled(handleChange, false);
     const next = handleChange.mock.calls[0][0];
-    expect(next.patternProperties).toBeDefined();
+    assertBoolean(next.patternProperties !== undefined, true, false);
   });
 
   it('additionalProperties control supports boolean or schema and shows nested editor', async () => {
@@ -142,27 +143,27 @@ describe('SchemaEditorForm UI', () => {
     const allowRadio = screen.getByLabelText('additional-allow-root');
     const blockRadio = screen.getByLabelText('additional-block-root');
     const schemaRadio = screen.getByLabelText('additional-schema-root');
-    expect(allowRadio).toBeChecked();
-    expect(blockRadio).not.toBeChecked();
-    expect(schemaRadio).not.toBeChecked();
+    assertDom(allowRadio, 'checked', undefined, false);
+    assertDom(blockRadio, 'checked', undefined, true);
+    assertDom(schemaRadio, 'checked', undefined, true);
 
     // Select 'Strict' -> additionalProperties: false
     fireEvent.click(blockRadio);
-    expect(calls[0].additionalProperties).toBe(false);
+    assertEqual(calls[0].additionalProperties, false, false, false);
 
     // Select 'Apply schema to extras' -> additionalProperties becomes an object (no floating popover or inline editor automatically shown)
     fireEvent.click(schemaRadio);
-    expect(calls[1].additionalProperties).toBeDefined();
-    expect(typeof calls[1].additionalProperties).toBe('object');
+    assertBoolean(calls[1].additionalProperties !== undefined, true, false);
+    assertEqual(typeof calls[1].additionalProperties, 'object', false, false);
 
     // Choose 'Allow' explicitly -> additionalProperties becomes true
     fireEvent.click(allowRadio);
-    expect(calls[2].additionalProperties).toBe(true);
+    assertEqual(calls[2].additionalProperties, true, false, false);
   });
 
   it('shows "+ default" add-button next to +format and +pattern for string nodes (when no enum)', async () => {
     const schema = { type: 'string' } as any;
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
     render(
       <TooltipProvider>
         <SchemaEditorForm schema={schema} onChange={handleChange} />
@@ -171,12 +172,12 @@ describe('SchemaEditorForm UI', () => {
 
     const formatBtn = screen.getByRole('button', { name: '+ format' });
     const patternBtn = screen.getByRole('button', { name: '+ pattern' });
-    expect(formatBtn).toBeInTheDocument();
-    expect(patternBtn).toBeInTheDocument();
+    assertDom(formatBtn, 'in-document', undefined, false);
+    assertDom(patternBtn, 'in-document', undefined, false);
 
     // + default should live in the same inlineAdd container as format/pattern for string nodes
     const parent = formatBtn.parentElement!;
-    expect(within(parent).getByRole('button', { name: '+ default' })).toBeInTheDocument();
+    assertDom(within(parent).getByRole('button', { name: '+ default' }), 'in-document', undefined, false);
   });
 
   it('allows nested property nodes to collapse and expand independently', async () => {
@@ -213,7 +214,7 @@ describe('SchemaEditorForm UI', () => {
     fireEvent.click(within(childContainer).getByRole('button', { name: /^Collapse$/i }));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('prop-leaf')).not.toBeInTheDocument();
+      assertDom(screen.queryByTestId('prop-leaf'), 'in-document', undefined, true);
     });
   });
 
@@ -238,7 +239,7 @@ describe('SchemaEditorForm UI', () => {
     }
 
     const refButtons = screen.getAllByRole('button', { name: /^ref/i });
-    expect(refButtons.length).toBeGreaterThanOrEqual(1);
+    assertComparison(refButtons.length, 1, '>=', false);
   });
 
   it('keeps root $defs available for nested ref dropdowns when rootSchema is not explicitly passed', async () => {
@@ -267,10 +268,10 @@ describe('SchemaEditorForm UI', () => {
     }
 
     const refButtons = screen.getAllByRole('button', { name: /^ref/i });
-    expect(refButtons.length).toBeGreaterThanOrEqual(1);
+    assertComparison(refButtons.length, 1, '>=', false);
 
     fireEvent.click(refButtons[0]);
-    expect(await screen.findByRole('button', { name: 'SharedType' })).toBeInTheDocument();
+    assertDom(await screen.findByRole('button', { name: 'SharedType' }), 'in-document', undefined, false);
   });
 
   it('renders number facet + buttons above the Enum checkbox', async () => {
@@ -284,7 +285,7 @@ describe('SchemaEditorForm UI', () => {
     const minBtn = screen.getByRole('button', { name: '+ minimum' });
     const enumLabel = screen.getByText(/Enum \(constrained values\)/i);
     // add-button should appear before the enum control in the DOM
-    expect(minBtn.compareDocumentPosition(enumLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    assertBoolean(minBtn.compareDocumentPosition(enumLabel) & Node.DOCUMENT_POSITION_FOLLOWING, true, false);
   });
 
   it('renders array facet + buttons above the Enum checkbox', async () => {
@@ -298,8 +299,8 @@ describe('SchemaEditorForm UI', () => {
     const uniqueBtn = screen.getByRole('button', { name: '+ uniqueItems' });
     const enumLabels = screen.getAllByText(/Enum \(constrained values\)/i);
     const enumLabel = enumLabels.find((el) => el.getAttribute('for') === 'enum-root');
-    expect(enumLabel).toBeDefined();
-    expect(uniqueBtn.compareDocumentPosition(enumLabel!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    assertBoolean(enumLabel !== undefined, true, false);
+    assertBoolean(uniqueBtn.compareDocumentPosition(enumLabel!) & Node.DOCUMENT_POSITION_FOLLOWING, true, false);
   });
 
   it('places "+ default" in the facet toolbar for number nodes', async () => {
@@ -311,7 +312,7 @@ describe('SchemaEditorForm UI', () => {
     );
 
     const toolbar = screen.getByTestId('facet-add-flow');
-    expect(within(toolbar).getByRole('button', { name: '+ default' })).toBeInTheDocument();
+    assertDom(within(toolbar).getByRole('button', { name: '+ default' }), 'in-document', undefined, false);
   });
 
   it('places "+ default" in the facet toolbar for array nodes', async () => {
@@ -326,8 +327,8 @@ describe('SchemaEditorForm UI', () => {
     // find the one that contains the array-specific '+ uniqueItems' button and assert
     const toolbars = screen.getAllByTestId('facet-add-flow');
     const toolbar = toolbars.find((t) => within(t).queryByRole('button', { name: '+ uniqueItems' }));
-    expect(toolbar).toBeDefined();
-    expect(within(toolbar!).getByRole('button', { name: '+ default' })).toBeInTheDocument();
+    assertBoolean(toolbar !== undefined, true, false);
+    assertDom(within(toolbar!).getByRole('button', { name: '+ default' }), 'in-document', undefined, false);
   });
 
   it('opens floating additionalProperties popover and auto-saves draft on close', async () => {
@@ -361,10 +362,10 @@ describe('SchemaEditorForm UI', () => {
     fireEvent.click(closeBtn);
 
     // Parent should receive the updated additionalProperties schema
-    expect(calls.length).toBeGreaterThan(0);
+    assertComparison(calls.length, 0, '>', false);
     const last = calls[calls.length - 1];
-    expect(last.additionalProperties).toBeDefined();
-    expect((last.additionalProperties as any).type).toBe('number');
+    assertBoolean(last.additionalProperties !== undefined, true, false);
+    assertEqual((last.additionalProperties as any).type, 'number', false, false);
   });
 
   it('Edit button opens the floating editor', async () => {
@@ -382,12 +383,12 @@ describe('SchemaEditorForm UI', () => {
 
     // radio is already checked; click the Edit button to open the floating popover editor
     const editBtn = screen.getByLabelText('edit-additional-properties-root');
-    expect(screen.getByLabelText('additional-schema-root')).toBeChecked();
+    assertDom(screen.getByLabelText('additional-schema-root'), 'checked', undefined, false);
 
     fireEvent.click(editBtn);
 
     const pop = await screen.findByTestId('ap-popover-content');
-    expect(pop).toBeInTheDocument();
+    assertDom(pop, 'in-document', undefined, false);
   });
 
   it('wraps long nested ref paths in the imported ref banner', async () => {
@@ -413,8 +414,8 @@ describe('SchemaEditorForm UI', () => {
     const refBanner = await screen.findByText(/^Ref:/i);
     const code = refBanner.parentElement?.querySelector('code');
 
-    expect(code).toBeInTheDocument();
-    expect(code).toHaveTextContent(/SomeExtremelyLongDefinitionNameThatWouldOtherwiseStretchThePanel/);
+    assertDom(code, 'in-document', undefined, false);
+    assertDom(code, 'text-content', /SomeExtremelyLongDefinitionNameThatWouldOtherwiseStretchThePanel/, false);
   });
 
   it('allows adding and removing properties', () => {
@@ -424,7 +425,7 @@ describe('SchemaEditorForm UI', () => {
         prop1: { type: 'string' }
       }
     } as any;
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
 
     render(
       <TooltipProvider>
@@ -434,7 +435,7 @@ describe('SchemaEditorForm UI', () => {
 
     // Find the property group by test ID
     const prop1Group = screen.getByTestId('prop-prop1');
-    expect(prop1Group).toBeInTheDocument();
+    assertDom(prop1Group, 'in-document', undefined, false);
 
     // Expand the property first to see the Remove button
     const expandBtn = within(prop1Group).getByRole('button', { name: /Expand/i });
@@ -445,9 +446,9 @@ describe('SchemaEditorForm UI', () => {
     fireEvent.click(removeBtn);
 
     // After clicking remove, handleChange should be called with properties: {}
-    expect(handleChange).toHaveBeenCalled();
+    assertCalled(handleChange, false);
     const lastCall = handleChange.mock.calls[handleChange.mock.calls.length - 1][0];
-    expect(lastCall.properties).toEqual({});
+    assertEqual(lastCall.properties, {}, true, false);
   });
 
   it('displays ref button in nested property when root schema has definitions', async () => {
@@ -467,7 +468,7 @@ describe('SchemaEditorForm UI', () => {
       }
     } as any;
 
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
 
     render(
       <TooltipProvider>
@@ -483,6 +484,6 @@ describe('SchemaEditorForm UI', () => {
     
     // After expanding, ref buttons should be visible
     const refButtons = screen.queryAllByRole('button', { name: /^ref/i });
-    expect(refButtons.length).toBeGreaterThan(0);
+    assertComparison(refButtons.length, 0, '>', false);
   });
 });

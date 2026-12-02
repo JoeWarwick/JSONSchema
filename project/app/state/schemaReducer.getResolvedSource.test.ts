@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertBoolean, assertContains, assertEqual } from '~/test/node-test-helpers';
 import { getResolvedSource, initialSchemaState, type Schema } from "./schemaReducer";
 import fs from 'fs';
 import path from 'path';
@@ -43,11 +45,11 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state);
 
-    expect(result).toBeDefined();
-    expect((result as any).$defs).toBeDefined();
-    expect((result as any).$defs?.address).toBeDefined();
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean((result as any).$defs !== undefined, true, false);
+    assertBoolean((result as any).$defs?.address !== undefined, true, false);
     if (sourceWithDefs && typeof sourceWithDefs === 'object' && sourceWithDefs.$defs) {
-      expect((result as any).$defs?.address).toEqual((sourceWithDefs as any).$defs?.address);
+      assertEqual((result as any).$defs?.address, (sourceWithDefs as any).$defs?.address, true, false);
     }
   });
 
@@ -71,11 +73,11 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state);
 
-    expect(result).toBeDefined();
-    expect((result as any).$defs).toBeDefined();
-    expect((result as any).$defs?.address?.properties).toEqual({
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean((result as any).$defs !== undefined, true, false);
+    assertEqual((result as any).$defs?.address?.properties, {
       street: { type: "string" },
-    });
+    }, true, false);
   });
 
   it("should handle missing source gracefully", () => {
@@ -87,8 +89,8 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state);
 
-    expect(result).toBeDefined();
-    expect((result as any).$defs).toBeUndefined();
+    assertBoolean(result !== undefined, true, false);
+    assertEqual((result as any).$defs, undefined, false, false);
   });
 
   it("should inline definitions when exporting for download", () => {
@@ -140,12 +142,12 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state);
 
-    expect(result).toBeDefined();
-    expect((result as any).$defs).toBeDefined();
-    expect((result as any).$defs?.address).toBeDefined();
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean((result as any).$defs !== undefined, true, false);
+    assertBoolean((result as any).$defs?.address !== undefined, true, false);
 
-    expect((result as any)?.properties?.homeAddress).toBeDefined();
-    expect((result as any)?.properties?.homeAddress.type).toBe("object");
+    assertBoolean((result as any)?.properties?.homeAddress !== undefined, true, false);
+    assertEqual((result as any)?.properties?.homeAddress.type, "object", false, false);
   });
 
   it("should fail if $defs are lost during export", () => {
@@ -156,9 +158,9 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state);
 
-    expect(result).toBeDefined();
-    expect((result as any).$defs).toBeTruthy();
-    expect(Object.keys((result as any).$defs || {})).toContain("address");
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean((result as any).$defs, true, false);
+    assertContains(Object.keys((result as any).$defs || {}), "address");
   });
 
   it("should preserve definitions from source when resolvedCache doesn't have them", () => {
@@ -198,9 +200,9 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state) as any;
 
-    expect(result).toBeDefined();
-    expect(result.definitions).toBeDefined();
-    expect(result.definitions?.concurrency).toBeDefined();
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean(result.definitions !== undefined, true, false);
+    assertBoolean(result.definitions?.concurrency !== undefined, true, false);
   });
 
   it("should preserve definitions for full schemastore workflow fixture", () => {
@@ -214,9 +216,9 @@ describe("schemaReducer getResolvedSource - $defs preservation", () => {
 
     const result = getResolvedSource(state) as any;
 
-    expect(result).toBeDefined();
-    expect(result.definitions).toBeDefined();
-    expect(result.definitions?.architecture).toBeDefined();
-    expect(result.definitions?.concurrency).toBeDefined();
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean(result.definitions !== undefined, true, false);
+    assertBoolean(result.definitions?.architecture !== undefined, true, false);
+    assertBoolean(result.definitions?.concurrency !== undefined, true, false);
   });
 });

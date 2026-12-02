@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertDom, mockFunction } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { SchemaEditorForm } from './schema-editor-form';
 import { TooltipProvider } from './ui/tooltip/tooltip';
 
@@ -25,7 +26,7 @@ describe('SchemaEditorForm Polymorphic Labels', () => {
       ]
     } as any;
 
-    const handleChange = jest.fn();
+    const handleChange = mockFunction();
     render(
       <TooltipProvider>
         <SchemaEditorForm 
@@ -37,10 +38,10 @@ describe('SchemaEditorForm Polymorphic Labels', () => {
     );
 
     // Check for "1. Event"
-    expect(screen.getAllByText('1. Event')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Event')[0], 'in-document', undefined, false);
     
     // Check for "2. Array<Event>"
-    expect(screen.getAllByText('2. Array<Event>')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('2. Array<Event>')[0], 'in-document', undefined, false);
   });
 
   it('renders labels from deep hydration provenance (__from)', async () => {
@@ -57,11 +58,11 @@ describe('SchemaEditorForm Polymorphic Labels', () => {
 
     render(
       <TooltipProvider>
-        <SchemaEditorForm schema={schema} onChange={jest.fn()} isSchemaImported={isSchemaImportedStub} />
+        <SchemaEditorForm schema={schema} onChange={mockFunction()} isSchemaImported={isSchemaImportedStub} />
       </TooltipProvider>
     );
 
-    expect(screen.getAllByText('1. Architecture')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. Architecture')[0], 'in-document', undefined, false);
   });
 
   it('ignores boring structural names and generic filenames', async () => {
@@ -80,12 +81,12 @@ describe('SchemaEditorForm Polymorphic Labels', () => {
 
     render(
       <TooltipProvider>
-        <SchemaEditorForm schema={schema} onChange={jest.fn()} isSchemaImported={isSchemaImportedStub} />
+        <SchemaEditorForm schema={schema} onChange={mockFunction()} isSchemaImported={isSchemaImportedStub} />
       </TooltipProvider>
     );
 
     // Should fall back to Option labels if all parts are boring
-    expect(screen.getAllByText('1. String')[0]).toBeInTheDocument();
-    expect(screen.getAllByText('2. Object')[0]).toBeInTheDocument();
+    assertDom(screen.getAllByText('1. String')[0], 'in-document', undefined, false);
+    assertDom(screen.getAllByText('2. Object')[0], 'in-document', undefined, false);
   });
 });

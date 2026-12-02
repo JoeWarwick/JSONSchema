@@ -1,4 +1,4 @@
-import * as dagre from 'dagre';
+import dagre from 'dagre';
 import type { Node } from 'reactflow';
 import type { ErdGraph, ErdLayoutMeta, ErdTableNodeData } from './erd-graph-core';
 import { countEdgeCrossings, distanceFromPositions, tableHeight, tableWidth } from './erd-graph-core';

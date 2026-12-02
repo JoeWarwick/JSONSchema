@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { act, screen, waitFor } from '@testing-library/react';
 
 function findExpandToggle(nodeEl: Element): HTMLButtonElement | null {
@@ -30,7 +31,7 @@ async function waitUntilExpanded(dataId: string, container: HTMLElement = docume
  */
 export async function expandAllGraphNodes(container: HTMLElement = document.body): Promise<void> {
   await waitFor(() => {
-    expect(container.querySelectorAll('.react-flow__node').length).toBeGreaterThan(0);
+    assert.ok(container.querySelectorAll('.react-flow__node').length > 0);
   });
   let iterations = 0;
   while (iterations < 50) {
