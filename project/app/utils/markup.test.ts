@@ -65,4 +65,19 @@ items:
       'xmlns:xs': 'http://www.w3.org/2001/XMLSchema',
     }, false);
   });
+
+  test('normalizes a default-namespace XML Schema for graph use and round-trips it', () => {
+    const parsed = parseMarkup(`<schema xmlns="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:example">
+  <element name="root" type="string"/>
+</schema>`, 'xml') as Record<string, any>;
+
+    assertBoolean(parsed['xs:schema'], true, false);
+    assertEqual(parsed['xs:schema']['xs:element']['@attributes'].name, 'root', false, false);
+    assertEqual(parsed['xs:schema']['@attributes']['xmlns:xs'], 'http://www.w3.org/2001/XMLSchema', false, false);
+
+    const serialized = serializeMarkup(parsed, 'xml');
+    assertContains(serialized, '<xs:schema');
+    assertContains(serialized, '<xs:element');
+    assertContains(serialized, 'xmlns:xs="http://www.w3.org/2001/XMLSchema"');
+  });
 });

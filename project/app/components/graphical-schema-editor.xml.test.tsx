@@ -38,6 +38,16 @@ describe('GraphicalSchemaEditor - XML RHS Editing', () => {
     assertDom(within(detailsPanel).getByText('xmlns:xs'), 'in-document', undefined, false);
   });
 
+  it('renders xsl-fo-fop.xsd in the graph', async () => {
+    const xsd = fs.readFileSync(path.join(process.cwd(), 'public', 'schemas', 'xsl-fo-fop.xsd'), 'utf-8');
+    const parsed = parseMarkup(xsd, 'xml') as any;
+
+    render(<GraphicalSchemaEditor schema={parsed} schemaLanguage="xml" onChange={() => {}} />);
+
+    assertDom(await screen.findByText('xs:schema'), 'in-document', undefined, false);
+    assertDom(await screen.findByText('root'), 'in-document', undefined, false);
+  });
+
   it('dispatches XML SimpleType editor in RHS when a simpleType node is selected', async () => {
     const schema = {
       'xs:schema': {

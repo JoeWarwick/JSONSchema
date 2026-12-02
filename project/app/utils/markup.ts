@@ -133,6 +133,7 @@ type XmlElementValue = {
 
 const XML_TEXT_KEY = '#text';
 const XML_ATTRIBUTES_KEY = '@attributes';
+const XML_SCHEMA_NAMESPACE = 'http://www.w3.org/2001/XMLSchema';
 
 function isElementNode(node: Node): node is Element {
   return node.nodeType === Node.ELEMENT_NODE;
@@ -147,7 +148,7 @@ function getXmlParser(): DOMParser | null {
   return new DOMParser();
 }
 
-function parseXmlElement(element: Element): XmlElementValue {
+function parseXmlElement(element: Element, normalizeXmlSchema = false): XmlElementValue {
   const out: XmlElementValue = {};
   const childrenInOrder: Array<{ tagName: string; value: XmlElementValue }> = [];
 
@@ -172,10 +173,13 @@ function parseXmlElement(element: Element): XmlElementValue {
 
     if (!isElementNode(child)) continue;
 
-    const childValue = parseXmlElement(child);
+    const childValue = parseXmlElement(child, normalizeXmlSchema);
     
     // Store in order, preserving document sequence
-    childrenInOrder.push({ tagName: child.tagName, value: childValue });
+    const tagName = normalizeXmlSchema && child.namespaceURI === XML_SCHEMA_NAMESPACE
+      ? `xs:${child.localName}`
+      : child.tagName;
+    childrenInOrder.push({ tagName, value: childValue });
   }
 
   if (textParts.length > 0) {
@@ -355,7 +359,16 @@ export function parseMarkup(text: string, lang: MarkupLanguage): unknown {
         throw new Error('XML input did not contain a document element');
       }
 
-      return { [root.tagName]: parseXmlElement(root) };
+      const isXmlSchemaRoot = root.namespaceURI === XML_SCHEMA_NAMESPACE && root.localName === 'schema';
+      const rootValue = parseXmlElement(root, isXmlSchemaRoot);
+      if (isXmlSchemaRoot) {
+        const attributes = (rootValue[XML_ATTRIBUTES_KEY] || {}) as Record<string, string>;
+        attributes['xmlns:xs'] = XML_SCHEMA_NAMESPACE;
+        rootValue[XML_ATTRIBUTES_KEY] = attributes;
+      }
+
+      const rootName = isXmlSchemaRoot ? 'xs:schema' : root.tagName;
+      return { [rootName]: rootValue };
     }
   }
 }
