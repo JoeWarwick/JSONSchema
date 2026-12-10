@@ -12,6 +12,8 @@ export interface XmlInstanceFormProps {
   autoExpandAll?: boolean;
   showRootElementTriggers?: boolean;
   expansionStateKey?: string;
+  fieldGroups?: Readonly<Record<string, string>>;
+  xsdAuthoring?: boolean;
 }
 
 export interface XmlAttribute {
@@ -29,6 +31,10 @@ export interface XmlElement {
 
 export type TopLevelXsdKind = 'element' | 'attribute' | 'complexType' | 'simpleType' | 'group' | 'attributeGroup' | 'notation';
 
+export interface XmlSchemaDocumentContext {
+  rootXsdAddButtons: Array<{ kind: TopLevelXsdKind; label: string }>;
+}
+
 export interface XmlElementNodeProps {
   element: XmlElement;
   path: string[];
@@ -38,12 +44,14 @@ export interface XmlElementNodeProps {
   onChange: (value: any) => void;
   onUpdateValue: (pathArray: string[], updateFn: (value: any) => any) => void;
   rootSchema?: any;
+  showRootElementTriggers?: boolean;
   referencedElementNames?: ReadonlySet<string>;
   autoExpandAll?: boolean;
   schemaNode?: SchemaNode;
   compiledSchema?: CompiledSchema | null;
   initialAutoExpandPathsRef?: MutableRefObject<Set<string>>;
   autoExpandCaptureActiveRef?: MutableRefObject<boolean>;
+  schemaDocumentContext?: XmlSchemaDocumentContext;
   isSchemaForm?: boolean;
   rootXsdAddButtons?: Array<{ kind: TopLevelXsdKind; label: string }>;
   onAddTopLevelXsdDefinition?: (kind: TopLevelXsdKind) => void;

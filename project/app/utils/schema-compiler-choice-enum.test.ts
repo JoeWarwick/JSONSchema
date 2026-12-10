@@ -1,3 +1,5 @@
+import { before as beforeAll, describe, test } from 'node:test';
+import { assertBoolean, assertComparison, assertContains, assertEqual } from '~/test/node-test-helpers';
 import { compileSchema, CompiledSchema } from './schema-compiler';
 
 describe('SchemaCompiler: Choice Compositors and Enumerations', () => {
@@ -70,19 +72,19 @@ describe('SchemaCompiler: Choice Compositors and Enumerations', () => {
   
   test('PersonType should be indexed in compiled schema', () => {
     const personType = compiled.getType('PersonType');
-    expect(personType).toBeDefined();
-    expect(personType?.name).toBe('PersonType');
-    expect(personType?.kind).toBe('complexType');
+    assertBoolean(personType !== undefined, true, false);
+    assertEqual(personType?.name, 'PersonType', false, false);
+    assertEqual(personType?.kind, 'complexType', false, false);
   });
   
   test('PersonType should have correct attributes including favoriteColor', () => {
     const personType = compiled.getType('PersonType');
-    expect(personType?.attributes).toBeDefined();
-    expect(personType?.attributes.length).toBeGreaterThan(0);
+    assertBoolean(personType?.attributes !== undefined, true, false);
+    assertComparison(personType?.attributes.length, 0, '>', false);
     
     const fcAttr = personType?.attributes.find(a => a.name === 'favoriteColor');
-    expect(fcAttr).toBeDefined();
-    expect(fcAttr?.type).toBe('tns:ColorType');
+    assertBoolean(fcAttr !== undefined, true, false);
+    assertEqual(fcAttr?.type, 'tns:ColorType', false, false);
     
     console.log('PersonType attributes:', personType?.attributes.map(a => ({
       name: a.name,
@@ -93,32 +95,32 @@ describe('SchemaCompiler: Choice Compositors and Enumerations', () => {
   
   test('ColorType should be indexed with enumerations', () => {
     const colorType = compiled.getType('ColorType');
-    expect(colorType).toBeDefined();
-    expect(colorType?.kind).toBe('simpleType');
-    expect(colorType?.enumerations).toBeDefined();
-    expect(colorType?.enumerations?.length).toBe(3);
-    expect(colorType?.enumerations).toEqual(['red', 'green', 'blue']);
+    assertBoolean(colorType !== undefined, true, false);
+    assertEqual(colorType?.kind, 'simpleType', false, false);
+    assertBoolean(colorType?.enumerations !== undefined, true, false);
+    assertEqual(colorType?.enumerations?.length, 3, false, false);
+    assertEqual(colorType?.enumerations, ['red', 'green', 'blue'], true, false);
     
     console.log('ColorType:', colorType);
   });
   
   test('getEnumerations("ColorType") should return color values', () => {
     const enums = compiled.getEnumerations('ColorType');
-    expect(enums).toBeDefined();
-    expect(enums.length).toBe(3);
-    expect(enums).toEqual(['red', 'green', 'blue']);
+    assertBoolean(enums !== undefined, true, false);
+    assertEqual(enums.length, 3, false, false);
+    assertEqual(enums, ['red', 'green', 'blue'], true, false);
   });
   
   test('getEnumerations("tns:ColorType") should also work with namespace prefix', () => {
     const enums = compiled.getEnumerations('tns:ColorType');
-    expect(enums).toBeDefined();
-    expect(enums.length).toBe(3);
-    expect(enums).toEqual(['red', 'green', 'blue']);
+    assertBoolean(enums !== undefined, true, false);
+    assertEqual(enums.length, 3, false, false);
+    assertEqual(enums, ['red', 'green', 'blue'], true, false);
   });
   
   test('PersonType should have choice compositor elements', () => {
     const personType = compiled.getType('PersonType');
-    expect(personType?.elements).toBeDefined();
+    assertBoolean(personType?.elements !== undefined, true, false);
     
     // Log all elements
     console.log('PersonType elements:', personType?.elements.map(e => ({
@@ -133,17 +135,17 @@ describe('SchemaCompiler: Choice Compositors and Enumerations', () => {
     const homeEmail = personType?.elements.find(e => e.name === 'homeEmail');
     const workEmail = personType?.elements.find(e => e.name === 'workEmail');
     
-    expect(homeEmail).toBeDefined();
-    expect(workEmail).toBeDefined();
-    expect(homeEmail?.compositorType).toBe('choice');
-    expect(workEmail?.compositorType).toBe('choice');
+    assertBoolean(homeEmail !== undefined, true, false);
+    assertBoolean(workEmail !== undefined, true, false);
+    assertEqual(homeEmail?.compositorType, 'choice', false, false);
+    assertEqual(workEmail?.compositorType, 'choice', false, false);
   });
   
   test('favoriteColor attribute should resolve to ColorType with enumerations', () => {
     const personType = compiled.getType('PersonType');
     const fcAttr = personType?.attributes.find(a => a.name === 'favoriteColor');
     
-    expect(fcAttr?.type).toBe('tns:ColorType');
+    assertEqual(fcAttr?.type, 'tns:ColorType', false, false);
     
     // Resolve the type and get enumerations
     const colorType = compiled.getType(fcAttr!.type!);
@@ -155,24 +157,24 @@ describe('SchemaCompiler: Choice Compositors and Enumerations', () => {
       enumerations: enums,
     });
     
-    expect(colorType).toBeDefined();
-    expect(colorType?.enumerations).toEqual(['red', 'green', 'blue']);
-    expect(enums).toEqual(['red', 'green', 'blue']);
+    assertBoolean(colorType !== undefined, true, false);
+    assertEqual(colorType?.enumerations, ['red', 'green', 'blue'], true, false);
+    assertEqual(enums, ['red', 'green', 'blue'], true, false);
   });
   
   test('All elements in PersonType should be properly compiled', () => {
     const personType = compiled.getType('PersonType');
     
-    expect(personType?.elements.length).toBeGreaterThanOrEqual(5);
+    assertComparison(personType?.elements.length, 5, '>=', false);
     
     const elementNames = personType?.elements.map(e => e.name);
     console.log('All PersonType element names:', elementNames);
     
-    expect(elementNames).toContain('firstName');
-    expect(elementNames).toContain('lastName');
-    expect(elementNames).toContain('homeEmail');
-    expect(elementNames).toContain('workEmail');
-    expect(elementNames).toContain('address');
+    assertContains(elementNames, 'firstName');
+    assertContains(elementNames, 'lastName');
+    assertContains(elementNames, 'homeEmail');
+    assertContains(elementNames, 'workEmail');
+    assertContains(elementNames, 'address');
   });
   
   test('resolveType should return flattened PersonType with all inherited info', () => {
@@ -189,8 +191,8 @@ describe('SchemaCompiler: Choice Compositors and Enumerations', () => {
       })),
     });
     
-    expect(personType?.elements).toBeDefined();
-    expect(personType?.attributes).toBeDefined();
-    expect(personType?.attributes?.some(a => a.name === 'favoriteColor')).toBe(true);
+    assertBoolean(personType?.elements !== undefined, true, false);
+    assertBoolean(personType?.attributes !== undefined, true, false);
+    assertEqual(personType?.attributes?.some(a => a.name === 'favoriteColor'), true, false, false);
   });
 });

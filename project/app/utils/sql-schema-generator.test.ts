@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertContains } from '~/test/node-test-helpers';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDbContextFiles } from './csharp-dbcontext-parser';
@@ -17,13 +19,13 @@ describe('generateErdSql', () => {
   it('generates create-table and cascade-delete foreign key statements', () => {
     const sql = generateErdSql(fixtureModel());
 
-    expect(sql).toContain('CREATE TABLE [dbo].[Student]');
-    expect(sql).toContain('[EnrollmentID] INT IDENTITY(1, 1) NOT NULL');
-    expect(sql).toContain('CONSTRAINT [PK_Enrollment] PRIMARY KEY ([EnrollmentID])');
-    expect(sql).toContain('ALTER TABLE [dbo].[Enrollment]');
-    expect(sql).toContain('FOREIGN KEY ([CourseID])');
-    expect(sql).toContain('REFERENCES [dbo].[Course] ([CourseID])');
-    expect(sql).toContain('ON DELETE CASCADE;');
+    assertContains(sql, 'CREATE TABLE [dbo].[Student]');
+    assertContains(sql, '[EnrollmentID] INT IDENTITY(1, 1) NOT NULL');
+    assertContains(sql, 'CONSTRAINT [PK_Enrollment] PRIMARY KEY ([EnrollmentID])');
+    assertContains(sql, 'ALTER TABLE [dbo].[Enrollment]');
+    assertContains(sql, 'FOREIGN KEY ([CourseID])');
+    assertContains(sql, 'REFERENCES [dbo].[Course] ([CourseID])');
+    assertContains(sql, 'ON DELETE CASCADE;');
   });
 
   it('adds a current timestamp default for date/time columns when requested', () => {
@@ -45,11 +47,11 @@ describe('generateErdSql', () => {
       diagnostics: [],
     });
 
-    expect(sql).toContain('[Id] INT IDENTITY(1, 1) NOT NULL');
-    expect(sql).toContain('[CreatedAt] DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP');
+    assertContains(sql, '[Id] INT IDENTITY(1, 1) NOT NULL');
+    assertContains(sql, '[CreatedAt] DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP');
   });
 
   it('returns a placeholder script for an empty model', () => {
-    expect(generateErdSql({ tables: [], relationships: [], sourceFiles: [], diagnostics: [] })).toContain('-- No tables to export.');
+    assertContains(generateErdSql({ tables: [], relationships: [], sourceFiles: [], diagnostics: [] }), '-- No tables to export.');
   });
 });

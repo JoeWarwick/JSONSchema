@@ -15,6 +15,24 @@
 import type { CompiledSchema, CompiledType, ValidationFacets } from './schema-compiler';
 import { compileSchema } from './schema-compiler';
 
+const typeNodeCaches = new WeakMap<CompiledSchema, WeakMap<object, Map<string, SchemaNode>>>();
+
+function getTypeNodeCache(compiledSchema: CompiledSchema, rootSchema: unknown): Map<string, SchemaNode> {
+  let rootCaches = typeNodeCaches.get(compiledSchema);
+  if (!rootCaches) {
+    rootCaches = new WeakMap<object, Map<string, SchemaNode>>();
+    typeNodeCaches.set(compiledSchema, rootCaches);
+  }
+
+  const rootKey = rootSchema && typeof rootSchema === 'object' ? rootSchema : compiledSchema;
+  let cache = rootCaches.get(rootKey);
+  if (!cache) {
+    cache = new Map<string, SchemaNode>();
+    rootCaches.set(rootKey, cache);
+  }
+  return cache;
+}
+
 /**
  * Represents a schema element after walking.
  * Contains all metadata needed for rendering an instance form.
@@ -78,6 +96,7 @@ export interface SchemaContext {
   rootSchema: any; // Original schema object (reference only; compiledSchema is what gets walked)
   compiledSchema: CompiledSchema; // Pre-compiled schema for efficient type lookups (required)
   visitedTypes: Set<string>; // Type names being walked (circular ref detection)
+  typeNodeCache?: Map<string, SchemaNode>;
   typeName?: string; // Specific type name to walk (if not provided, defaults to first element/type)
   inlineTypeDefinition?: any; // Inline complexType/simpleType defined directly on an element
   depth: number;
@@ -155,6 +174,7 @@ function expandSubstitutionGroupElements(
   };
 
   return elements.flatMap((element) => {
+    if (element.definition && !getXmlAttrs(element.definition).ref) return [element];
     const definition = compiledSchema.getElement(element.name);
     if (!definition) return [element];
     const attrs = getXmlAttrs(definition);
@@ -322,6 +342,7 @@ function gatherGroupChildren(
     const entries = Array.isArray(node) ? node : [node];
     for (const entry of entries) {
       if (!entry || typeof entry !== 'object') continue;
+      const entryOccurs = mergeOccurs(currentOccurs, parseOccurs(getXmlAttrs(entry)));
 
       // Resolve nested xs:group refs rather than surfacing group names as pseudo-children.
       if (kind === 'group') {
@@ -338,7 +359,7 @@ function gatherGroupChildren(
             || (typeof elementAttrs.name === 'string' ? elementAttrs.name : undefined)
             || '';
           if (!resolvedName) continue;
-          const mergedElementOccurs = mergeOccurs(currentOccurs, parseOccurs(elementAttrs));
+          const mergedElementOccurs = mergeOccurs(entryOccurs, parseOccurs(elementAttrs));
           result.push({
             name: resolvedName,
             type: typeof elementAttrs.type === 'string' ? elementAttrs.type : null,
@@ -369,7 +390,7 @@ function gatherGroupChildren(
           result.push(...gatherGroupChildren({
             '@attributes': getXmlAttrs(nestedEntry),
             [key]: nestedEntry,
-          }, rootSchema, new Set(seen), currentOccurs));
+          }, rootSchema, new Set(seen), entryOccurs));
         }
       }
     }
@@ -386,6 +407,31 @@ export function getChildElementsFromType(
   
   const result: Array<{ name: string; type: string | null; minOccurs: number; maxOccurs: string; definition: any; compositorType?: string }> = [];
   const effectiveRootSchema = rootSchema ?? typeObj;
+
+  const directDeclarationKeys = [
+    'xs:element', 'element',
+  ];
+
+  for (const key of directDeclarationKeys) {
+    const entries = typeObj[key];
+    if (!entries) continue;
+
+    const asArray = Array.isArray(entries) ? entries : [entries];
+    for (const entry of asArray) {
+      if (!entry || typeof entry !== 'object') continue;
+      const attrs = getXmlAttrs(entry);
+      const entryName = attrs.name || attrs.ref || key.replace(/^.*:/, '');
+      const parsedOccurs = parseOccurs(attrs);
+      result.push({
+        name: entryName,
+        type: typeof attrs.type === 'string' ? attrs.type : null,
+        minOccurs: parsedOccurs.minOccurs,
+        maxOccurs: parsedOccurs.maxOccurs,
+        definition: entry,
+        compositorType: undefined,
+      });
+    }
+  }
   
   // Handle xs:sequence, xs:choice, xs:all
   for (const compositorKey of ['xs:sequence', 'xs:choice', 'xs:all', 'sequence', 'choice', 'all']) {
@@ -460,33 +506,6 @@ export function getChildElementsFromType(
     }
   }
 
-  // If we're walking the XML Schema namespace itself (XMLSchema.xsd), extract facet elements
-  // In XMLSchema.xsd, xs:enumeration, xs:pattern, etc. are actual xs:element definitions
-  // In user schemas, they're just facets (validation metadata), not structural children
-  const restriction = typeObj['xs:restriction'] || typeObj['restriction'];
-  if (restriction) {
-    const facetKeys = ['xs:enumeration', 'enumeration', 'xs:pattern', 'pattern', 'xs:length', 'length',
-                      'xs:minLength', 'minLength', 'xs:maxLength', 'maxLength', 'xs:minInclusive', 'minInclusive',
-                      'xs:maxInclusive', 'maxInclusive', 'xs:minExclusive', 'minExclusive', 'xs:maxExclusive', 'maxExclusive',
-                      'xs:fractionDigits', 'fractionDigits', 'xs:totalDigits', 'totalDigits', 'xs:whiteSpace', 'whiteSpace'];
-    for (const facetKey of facetKeys) {
-      const facets = restriction[facetKey];
-      if (facets) {
-        const facetArray = Array.isArray(facets) ? facets : [facets];
-        for (const facet of facetArray) {
-          const facetName = facetKey.replace(/^xs:/, '');
-          result.push({
-            name: facetName,
-            type: null,
-            minOccurs: 0,
-            maxOccurs: 'unbounded',
-            definition: facet,
-          });
-        }
-      }
-    }
-  }
-
   return result;
 }
 
@@ -541,13 +560,11 @@ export function getEnumerationsFromRestriction(restriction: any): string[] {
   // Detect namespace prefix from restriction object keys
   let nsPrefix = 'xs';
   const keys = Object.keys(restriction);
-  console.log('[getEnumerationsFromRestriction] restriction keys:', keys);
   
   for (const key of keys) {
     const match = key.match(/^(xs|xsd|xml):/);
     if (match) {
       nsPrefix = match[1];
-      console.log('[getEnumerationsFromRestriction] detected nsPrefix:', nsPrefix);
       break;
     }
   }
@@ -555,7 +572,6 @@ export function getEnumerationsFromRestriction(restriction: any): string[] {
   // Try both prefixed and unprefixed versions
   const enumKey = `${nsPrefix}:enumeration`;
   const enumerations = restriction[enumKey] || restriction['enumeration'];
-  console.log('[getEnumerationsFromRestriction] Looking for', enumKey, '- found:', !!enumerations);
   
   if (!enumerations) return [];
   
@@ -567,7 +583,6 @@ export function getEnumerationsFromRestriction(restriction: any): string[] {
     })
     .filter((value: any): value is string => typeof value === 'string');
   
-  console.log('[getEnumerationsFromRestriction] extracted values:', result);
   return result;
 }
 
@@ -688,7 +703,6 @@ export function getTypeAttributes(schema: CompiledSchema, typeName: string) {
  */
 export function getTypeEnumerations(schema: CompiledSchema, typeName: string): string[] {
   const result = schema.getEnumerations(typeName);
-  console.log(`[getTypeEnumerations] typeName="${typeName}", result=${result ? JSON.stringify(result) : 'null/undefined'}`);
   if (!result) {
     return [];
   }
@@ -1015,6 +1029,7 @@ function buildInlineTypeNode(typeDef: any, context: SchemaContext): SchemaNode {
   const inheritedChildren: SchemaNode[] = expandSubstitutionGroupElements(
     (inheritedType?.elements || []).map((elem) => ({
       name: elem.name,
+      definition: elem.definition,
       type: elem.type,
       minOccurs: elem.minOccurs,
       maxOccurs: elem.maxOccurs,
@@ -1046,9 +1061,13 @@ function buildInlineTypeNode(typeDef: any, context: SchemaContext): SchemaNode {
   ).map(walkInlineChild);
 
   const elementMap = new Map<string, SchemaNode>();
+  const seenElementSignatures = new Set<string>();
   for (const child of [...inheritedChildren, ...directChildren]) {
     if (!child.tagName) continue;
-    elementMap.set(child.tagName, child);
+    const childSignature = `${String(child.tagName)}|${JSON.stringify(getXmlAttrs(child.schemaObj || child))}`;
+    if (seenElementSignatures.has(childSignature)) continue;
+    seenElementSignatures.add(childSignature);
+    elementMap.set(`${String(child.tagName)}:${elementMap.size}`, child);
   }
 
   const inheritedAttributes = (inheritedType?.attributes || []).map((attr) => ({
@@ -1087,24 +1106,6 @@ function buildInlineTypeNode(typeDef: any, context: SchemaContext): SchemaNode {
       node.inputType = inferInputType(node);
     }
     
-    // Create a child SchemaNode for xs:restriction so it renders as an expandable node
-    // This allows enumerations to be displayed as children in the schema form
-    const restrictionNode: SchemaNode = {
-      tagName: 'xs:restriction',
-      label: 'xs:restriction',
-      nodeType: 'element',
-      minOccurs: 1,
-      maxOccurs: 1,
-      children: [],
-      attributes: [],
-      isRequired: true,
-      enumerations: node.enumerations.length > 0 ? node.enumerations : [], // Pass parent's enumerations to restriction child
-      schemaObj: restriction,
-      path: context.path.join('/') + '/xs:restriction',
-    };
-    
-    // Add restriction node as a child so it appears in the tree
-    node.children.push(restrictionNode);
   }
 
   if (typeDef['xs:choice'] || typeDef['choice'] || typeDef['xs:sequence'] || typeDef['sequence'] || typeDef['xs:all'] || typeDef['all']) {
@@ -1166,9 +1167,26 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
   }
   
   // If no typeName provided, try to get the root type from global elements.
-  // Do this only at the root; nested nodes must not fall back to unrelated globals.
+  // This also handles schema-root documents that are not backed by a named type.
   if (!typeName) {
-    if (context.path.length === 0) {
+    const rawRoot = context.rootSchema && typeof context.rootSchema === 'object'
+      ? (context.rootSchema['xs:schema'] || context.rootSchema['schema'] || context.rootSchema)
+      : null;
+    const rootLooksLikeSchema = !!rawRoot && typeof rawRoot === 'object' && (
+      Object.keys(rawRoot).some((key) => [
+        'xs:element', 'element',
+        'xs:complexType', 'complexType',
+        'xs:simpleType', 'simpleType',
+        'xs:attributeGroup', 'attributeGroup',
+        'xs:group', 'group',
+        'xs:annotation', 'annotation',
+        'xs:import', 'import',
+        'xs:include', 'include',
+        'xs:redefine', 'redefine',
+      ].includes(key))
+    );
+
+    if (context.path.length === 0 || rootLooksLikeSchema) {
       const elementNames = compiledSchema.getAllElementNames();
       if (elementNames.length > 0) {
         const firstElemName = elementNames[0];
@@ -1177,18 +1195,18 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
           const elemAttrs = getXmlAttrs(firstElem);
           if (elemAttrs.type) {
             typeName = elemAttrs.type;
-            console.log(`[walkSchema] Root element "${firstElemName}" has type="${typeName}"`);
           } else if (firstElemName === 'schema') {
-            // Check for synthetic type for schema element
             const syntheticTypeName = `${firstElemName}__type`;
             const syntheticType = compiledSchema.resolveType(syntheticTypeName);
-            console.log(`[walkSchema] Root element "${firstElemName}" has no type, checking for synthetic "${syntheticTypeName}": ${syntheticType ? `found (${syntheticType.elements.length} elements)` : 'NOT FOUND'}`);
             if (syntheticType && syntheticType.elements && syntheticType.elements.length > 0) {
               typeName = syntheticTypeName;
-              console.log(`[walkSchema] Using synthetic type "${syntheticTypeName}"`);
             }
           }
         }
+      }
+
+      if (!typeName && rootLooksLikeSchema) {
+        typeName = 'schema__type';
       }
     } else {
       return {
@@ -1258,7 +1276,7 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
     attributes: [],
     elementType: typeName,
     isRequired: true,
-    schemaObj: context.rootSchema,
+    schemaObj: resolvedType?.schemaObj,
     path: context.path.join('/'),
   };
 
@@ -1266,6 +1284,22 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
   if (context.visitedTypes.has(typeName) || context.visitedTypes.has(activeTypeKey)) {
     node.isCircular = true;
     return node;
+  }
+
+  const typeNodeCache = context.typeNodeCache || getTypeNodeCache(compiledSchema, context.rootSchema);
+  context.typeNodeCache = typeNodeCache;
+  const cacheKey = resolvedType
+    ? JSON.stringify([
+        activeTypeKey,
+        context.maxDepth - context.depth,
+        [...context.visitedTypes].sort(),
+      ])
+    : undefined;
+  if (cacheKey) {
+    const cachedNode = typeNodeCache.get(cacheKey);
+    if (cachedNode) {
+      return { ...cachedNode, path: context.path.join('/') };
+    }
   }
 
   if (resolvedType) {
@@ -1297,43 +1331,19 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
       const elementsToWalk = expandSubstitutionGroupElements(resolvedType.elements, compiledSchema);
       
       for (const elem of elementsToWalk) {
-        if (elem.compositorType === 'choice') {
-          console.log(`[schema-walker] Processing element "${elem.name}" with compositorType='choice'`);
-        }
         let childTypeName: string | undefined = elem.type || undefined;
         let childInlineTypeDefinition: any = undefined;
         const childLocalName = String(elem.name).replace(/^.*:/, '');
-        const ancestorNames = new Set(context.path.map((segment) => String(segment).replace(/^.*:/, '')));
-
-        // The XMLSchema meta-schema intentionally repeats structural names like
-        // xs:element / xs:annotation along a single branch. Re-entering the same
-        // local name on the current ancestry path does not produce new schema
-        // information, so stop descending rather than recursing forever.
-        if (ancestorNames.has(childLocalName)) {
-          node.children.push({
-            tagName: elem.name,
-            label: elem.name,
-            nodeType: 'element',
-            minOccurs: elem.minOccurs,
-            maxOccurs: elem.maxOccurs === 'unbounded' ? 'unbounded' : elem.maxOccurs,
-            children: [],
-            attributes: [],
-            elementType: childTypeName,
-            isRequired: elem.minOccurs > 0,
-            compositorType: elem.compositorType,
-          });
-          continue;
-        }
-
         // Resolve the concrete declaration for substitution-group members as well as
         // refs. Its inline type must take precedence over the head element's type.
         const declaredAttrs = getXmlAttrs(elem.definition);
+        const concreteDefinition = elem.definition;
         const referencedElementDef = typeof declaredAttrs.ref === 'string'
           ? compiledSchema.getElement(declaredAttrs.ref) ||
             findElementInSchema(context.rootSchema, declaredAttrs.ref)
           : undefined;
         const globalElementDef = referencedElementDef ||
-          elem.definition ||
+          concreteDefinition ||
           compiledSchema.getElement(childLocalName) ||
           findElementInSchema(context.rootSchema, elem.name);
 
@@ -1386,6 +1396,27 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
           context.visitedTypes.has(recursionKey)
         );
         if (isTypeRecursion || (!childTypeName && context.visitedTypes.has(recursionKey))) {
+          const recursiveType = childTypeName ? compiledSchema.resolveType(childTypeName) : undefined;
+          node.children.push({
+            tagName: elem.name,
+            label: elem.name,
+            nodeType: 'element',
+            minOccurs: elem.minOccurs,
+            maxOccurs: elem.maxOccurs,
+            children: [],
+            attributes: (recursiveType?.attributes || []).map(attribute => ({
+              name: attribute.name,
+              type: attribute.type || null,
+              use: attribute.use,
+              default: attribute.default,
+              fixed: attribute.fixed,
+            })),
+            elementType: childTypeName,
+            isRequired: elem.minOccurs > 0,
+            compositorType: elem.compositorType,
+            schemaObj: globalElementDef,
+            isCircular: true,
+          });
           continue;
         }
 
@@ -1409,9 +1440,6 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
           childNode.schemaObj = globalElementDef;
           if (elem.compositorType) {
             childNode.compositorType = elem.compositorType;
-            if (elem.compositorType === 'choice') {
-              console.log(`[schema-walker] Set childNode.compositorType='choice' for "${childNode.label}"`);
-            }
           }
           node.children.push(childNode);
         } finally {
@@ -1419,24 +1447,6 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
             context.visitedTypes.delete(recursionKey);
           }
         }
-      }
-    } else {
-      // Fallback: If no resolved type and no inline type, try to extract children directly
-      // from the provided schema object (for inline definitions or unresolved schemas).
-      const fallbackChildren = getChildElementsFromType(context.rootSchema, context.rootSchema);
-      if (fallbackChildren.length > 0) {
-        node.children = fallbackChildren.map((elem) => ({
-          tagName: elem.name,
-          label: elem.name,
-          nodeType: 'element',
-          minOccurs: elem.minOccurs,
-          maxOccurs: elem.maxOccurs === 'unbounded' ? 'unbounded' : Number.isFinite(Number(elem.maxOccurs)) ? Number(elem.maxOccurs) : 1,
-          children: [],
-          attributes: [],
-          elementType: elem.type || undefined,
-          isRequired: elem.minOccurs > 0,
-          compositorType: (elem.compositorType as 'sequence' | 'choice' | 'all' | undefined),
-        }));
       }
     }
 
@@ -1459,30 +1469,58 @@ export function walkSchema(compiledSchema: CompiledSchema, context: SchemaContex
       }
     }
     
-    // Create a child SchemaNode for xs:restriction if this is a simple type with a restriction
-    // This allows restriction facets (enumerations, length, pattern, etc.) to be displayed as children
-    if (node.restriction || (node.enumerations?.length || 0) > 0) {
-      const restrictionNode: SchemaNode = {
-        tagName: 'xs:restriction',
-        label: 'xs:restriction',
-        nodeType: 'element',
-        minOccurs: 1,
-        maxOccurs: 1,
-        children: [],
-        attributes: [],
-        isRequired: true,
-        enumerations: (node.enumerations?.length || 0) > 0 ? node.enumerations : [], // Pass parent's enumerations to restriction child
-        path: context.path.join('/') + '/xs:restriction',
+    const dedupeChildNodes = (children: SchemaNode[]): SchemaNode[] => {
+      const bestBySignature = new Map<string, SchemaNode>();
+      const getPriority = (child: SchemaNode): number => {
+        let priority = 0;
+        if (child.schemaObj && typeof child.schemaObj === 'object') priority += 4;
+        if (child.compositorType !== 'choice') priority += 2;
+        if (child.compositorType === 'sequence') priority += 1;
+        if ((child.label || child.tagName || '').length > 0) priority += 1;
+        if (child.path && child.path.length > 0) priority += 1;
+        return priority;
       };
-      
-      // Add restriction node as a child so it appears in the tree
-      node.children.push(restrictionNode);
-    }
+      const chooseBetter = (current: SchemaNode, next: SchemaNode): SchemaNode => (
+        getPriority(next) > getPriority(current) ? next : current
+      );
+
+      for (const child of children) {
+        const localName = String(child.tagName || child.label || '').replace(/^.*:/, '').toLowerCase();
+        const childSchemaSignature = child.schemaObj && typeof child.schemaObj === 'object'
+          ? JSON.stringify(getXmlAttrs(child.schemaObj))
+          : JSON.stringify({
+              localName,
+              label: child.label || child.tagName || '',
+              elementType: child.elementType || '',
+              path: child.path || '',
+              compositorType: child.compositorType || '',
+            });
+
+        const key = JSON.stringify({
+          localName,
+          schemaSignature: childSchemaSignature,
+        });
+        const current = bestBySignature.get(key);
+        if (!current) {
+          bestBySignature.set(key, child);
+          continue;
+        }
+        bestBySignature.set(key, chooseBetter(current, child));
+      }
+
+      return [...bestBySignature.values()];
+    };
+
+    node.children = dedupeChildNodes(node.children);
 
     context.visitedTypes.delete(activeTypeKey);
   }
 
   node.inputType = inferInputType(node);
+
+  if (cacheKey) {
+    typeNodeCache.set(cacheKey, { ...node, children: [...node.children] });
+  }
 
   return node;
 }

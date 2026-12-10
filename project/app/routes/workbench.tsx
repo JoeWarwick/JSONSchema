@@ -1,9 +1,17 @@
-import { useState, useRef, useEffect, useReducer, useMemo } from "react";
+import { useState, useRef, useEffect, useReducer, useMemo, useContext, type ReactNode } from "react";
+import { Workspace } from "~/components/workspace";
+import { WorkbenchContext, useWorkbenchStorage } from "~/state/workbench-context";
+import type { WorkbenchKind } from "~/state/workspace";
+import { TransformWorkbench } from "~/components/transform-workbench";
+import { OpenApiWorkbench } from "~/components/openapi-workbench";
+import { ApiFormOriginNotice } from "~/components/api-form-origin";
+import { HelpTip } from "~/components/help-tip";
+import { XmlCollectionDialog, type CollectionInput } from "~/components/xml-collection-dialog";
 import { Sparkles, Copy, Check, X, Link as LinkIcon, Download, FileUp, ShieldCheck } from "lucide-react";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { toast } from "sonner";
 import { useT } from "~/i18n";
-import { type MarkupLanguage, parseMarkup, serializeMarkup, fileExtension, mimeType, acceptAttr, markupLabel } from "~/utils/markup";
+import { type MarkupLanguage, parseMarkup, serializeMarkup, fileExtension, mimeType, acceptAttr, markupLabel, detectMarkupLanguageFromPath } from "~/utils/markup";
 import {
   Menubar, MenubarMenu, MenubarTrigger, MenubarContent, MenubarItem,
   MenubarSeparator, MenubarLabel, MenubarSub, MenubarSubContent, MenubarSubTrigger,
@@ -21,10 +29,12 @@ import { validateJsonDataAgainstSchema, inferJsonSchema } from "~/utils/schema-v
 import { JsonInstanceForm } from "~/components/json-instance-form";
 import { XmlInstanceForm } from "~/components/xml-instance-form";
 import { getReferencedElementNames, sortElementsByReferenceUsage } from "~/components/xml-instance-form.utils";
+import { getAuthSession } from "~/utils/auth-client";
 import { SchemaEditorForm } from "~/components/schema-editor-form";
 import { GraphicalSchemaEditor } from "~/components/graphical-schema-editor";
 import { SchemaSourceEditor } from "~/components/schema-source-editor";
 import { ErdEditor } from "~/components/erd-editor";
+import { ErdEntityWorkbench } from "~/components/erd-entity-workbench";
 import { DraftIndicator } from "~/components/draft-indicator";
 import { DraftMigrationDialog } from "~/components/draft-migration-dialog";
 import type { ErdModel } from "~/types/erd";
@@ -33,6 +43,11 @@ import { generateDbContextCSharp } from "~/utils/csharp-dbcontext-generator";
 import { generateErdSql } from "~/utils/sql-schema-generator";
 import { erdModelToGraph } from "~/utils/erd-graph";
 import { DRAFT_PROGRESSION, detectDraftFromBackend, detectDraftFromSchema, type SchemaDraft } from "~/utils/draft-utils";
+import {
+  removeDeletedJsonSchemaValues,
+  removeDeletedXsdSchemaValues,
+  renameJsonInstancePropertyAtSchemaPath,
+} from "~/utils/instance-rebinding";
 
 export function meta() {
   return [
@@ -49,7 +64,35 @@ const INSTANCE_STORAGE_KEY = 'schema-sculptor-instance';
 const DEREF_COMPLETE_STORAGE_KEY = 'schema-sculptor-deref-complete';
 const DEREF_ERROR_STORAGE_KEY = 'schema-sculptor-deref-error';
 const ERD_STORAGE_KEY = 'schema-sculptor-erd';
+const ERD_DATABASE_ID_STORAGE_KEY = 'schema-sculptor-erd-database-id';
 const ACTIVE_TAB_STORAGE_KEY = 'schema-sculptor-active-tab';
+const ERD_XML_ORIGIN_STORAGE_KEY = 'schema-sculptor-erd-origin';
+
+interface ErdXmlOrigin {
+  workbenchId: string;
+  rootTableId: string;
+}
+
+interface ErdXmlDatabaseSnapshot {
+  tables: Array<{ id: string; records: Array<{ rowId: number }> }>;
+}
+
+async function erdXmlResponseError(response: Response): Promise<string> {
+  const body = await response.text();
+  if (!body.trim()) return `ERD XML request failed (${response.status}).`;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed === 'string') return parsed;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const problem = parsed as Record<string, unknown>;
+      if (typeof problem.detail === 'string') return problem.detail;
+      if (typeof problem.title === 'string') return problem.title;
+    }
+  } catch {
+    return body;
+  }
+  return body;
+}
 
 // Language-specific storage keys for preserving markup across language switches
 const getLanguageInstanceKey = (lang: MarkupLanguage) => `schema-sculptor-instance-${lang}`;
@@ -105,16 +148,6 @@ const generateDefaultInstance = (schema: Record<string, unknown>): unknown => {
   
   return null;
 };
-
-// Utility to rename a property in an object (shallow)
-function renamePropertyInObject(obj: any, oldName: string, newName: string) {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
-  if (!(oldName in obj)) return obj;
-  const newObj = { ...obj };
-  newObj[newName] = newObj[oldName];
-  delete newObj[oldName];
-  return newObj;
-}
 
 // Helper to generate default instance for both JSON and XSD schemas
 // For XSD, rawSchemaText should be the raw XSD string (not serialized from parsed object)
@@ -250,7 +283,19 @@ function getAvailableXmlRootElementNames(schema: unknown): string[] {
   return sortElementsByReferenceUsage(uniqueNames, (name) => name, elementRefs);
 }
 
-export default function Workbench() {
+const renderWorkbench = (fileMenu: ReactNode, kind: WorkbenchKind) => kind === 'transform'
+  ? <TransformWorkbench fileMenu={fileMenu} />
+  : kind === 'openapi' ? <OpenApiWorkbench fileMenu={fileMenu} />
+    : <Workbench fileMenu={fileMenu} kind={kind} />;
+
+export default function WorkspaceRoute() {
+  return <Workspace renderWorkbench={renderWorkbench} />;
+}
+
+export function Workbench({ fileMenu, kind = 'json' }: { fileMenu?: ReactNode; kind?: WorkbenchKind } = {}) {
+  const isEntityWorkbench = kind === 'erd';
+  const localStorage = useWorkbenchStorage();
+  const { documentId } = useContext(WorkbenchContext);
   const t = useT();
   const showDevStorageTools = typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
   const [state, dispatch] = useReducer(schemaReducer, initialSchemaState(null));
@@ -258,12 +303,21 @@ export default function Workbench() {
   const [jsonInput, setJsonInput] = useState('');
   const [hasHydratedPersistedState, setHasHydratedPersistedState] = useState(false);
   const [erdModel, setErdModel] = useState<ErdModel | null>(null);
+  const [erdDatabaseId, setErdDatabaseId] = useState<string | null>(null);
+  const [erdDatabaseIdError, setErdDatabaseIdError] = useState<string | null>(null);
+  const [erdXmlOrigin, setErdXmlOrigin] = useState<ErdXmlOrigin | null>(null);
+  const [erdXmlRecordIds, setErdXmlRecordIds] = useState<number[]>([]);
+  const [selectedErdXmlRowId, setSelectedErdXmlRowId] = useState('');
+  const [loadedErdXmlRowId, setLoadedErdXmlRowId] = useState('');
+  const erdXmlTemplateRef = useRef<unknown>(null);
+  const [isErdXmlBusy, setIsErdXmlBusy] = useState(false);
   const { validate: validateSchema } = useSchemaValidation();
   const { validate: validateInstanceWithImports } = useInstanceValidationWithImports();
   const [error, setError] = useState<string | null>(null);
   const [schemaDetectionWarning, setSchemaDetectionWarning] = useState<boolean>(false);
   const [copied, setCopied] = useState(false);
   const [showSchemaSource, setShowSchemaSource] = useState(false);
+  const [collectionInput, setCollectionInput] = useState<CollectionInput | null>(null);
   const [jsonUrl, setJsonUrl] = useState("");
   const [isLoadingUrl, setIsLoadingUrl] = useState(false);
   const [schemaUrl, setSchemaUrl] = useState("");
@@ -278,6 +332,32 @@ export default function Workbench() {
   const schemaFileInputRef = useRef<HTMLInputElement>(null);
   const erdFileInputRef = useRef<HTMLInputElement>(null);
   const [compactJsonView, setCompactJsonView] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isEntityWorkbench) return;
+    if (documentId) {
+      setErdDatabaseId(documentId);
+      setErdDatabaseIdError(null);
+      return;
+    }
+
+    try {
+      let databaseId = localStorage.getItem(ERD_DATABASE_ID_STORAGE_KEY);
+      if (!databaseId) {
+        databaseId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `erd-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem(ERD_DATABASE_ID_STORAGE_KEY, databaseId);
+      }
+      setErdDatabaseId(databaseId);
+      setErdDatabaseIdError(null);
+    } catch (identityError) {
+      setErdDatabaseId(null);
+      setErdDatabaseIdError(identityError instanceof Error
+        ? `Could not establish a persistent ERD database ID: ${identityError.message}`
+        : 'Could not establish a persistent ERD database ID.');
+    }
+  }, [documentId, isEntityWorkbench, localStorage]);
   const [markupLanguage, setMarkupLanguageState] = useState<MarkupLanguage>('json');
   const [showMarkupUrlDialog, setShowMarkupUrlDialog] = useState(false);
   const [showSchemaUrlDialog, setShowSchemaUrlDialog] = useState(false);
@@ -305,6 +385,13 @@ export default function Workbench() {
     }
   };
 
+  const applyXmlSchemaEdit = (payload: Record<string, unknown>) => {
+    setInstanceData((previousInstance: unknown) => (
+      removeDeletedXsdSchemaValues(state.source, payload, previousInstance)
+    ));
+    applySourceUpdate(payload);
+  };
+
   // In-place edits (APPLY_RESOLVED_EDIT) already produce a fully-resolved
   // `resolvedCache` synchronously in the reducer — they don't need another
   // round-trip through the async `ensureResolved`/`resolveSchema` pipeline.
@@ -317,6 +404,11 @@ export default function Workbench() {
   // `APPLY_RESOLVED_EDIT` so the `ensureResolved` effect can skip that pass.
   const skipEnsureResolvedRef = useRef(false);
   const applyResolvedEdit = (newSchema: Record<string, unknown>) => {
+    if (markupLanguage !== 'xml') {
+      setInstanceData((previousInstance: unknown) => (
+        removeDeletedJsonSchemaValues(state.resolvedCache, newSchema, previousInstance)
+      ));
+    }
     skipEnsureResolvedRef.current = true;
     dispatch({ type: APPLY_RESOLVED_EDIT, payload: newSchema });
   };
@@ -336,10 +428,10 @@ export default function Workbench() {
     const hydratePersistedState = () => {
       try {
         // 1. Load language preference from localStorage
-        const savedLanguage = window.localStorage.getItem(LANGUAGE_PREFERENCE_KEY) as MarkupLanguage | null;
+        const savedLanguage = localStorage.getItem(LANGUAGE_PREFERENCE_KEY) as MarkupLanguage | null;
         const initialLanguage = (savedLanguage && ['json', 'yaml', 'xml'].includes(savedLanguage)) ? savedLanguage : 'json';
         
-        const rawSchema = window.localStorage.getItem(getLanguageSchemaKey(initialLanguage));
+        const rawSchema = localStorage.getItem(getLanguageSchemaKey(initialLanguage));
         let persistedSchema: Record<string, unknown> | null = null;
         if (rawSchema) {
           try {
@@ -357,7 +449,7 @@ export default function Workbench() {
         let instanceDataToLoad: unknown = null;
         let jsonInputToLoad = '';
         
-        const languageSpecificContent = window.localStorage.getItem(getLanguageInstanceKey(initialLanguage));
+        const languageSpecificContent = localStorage.getItem(getLanguageInstanceKey(initialLanguage));
         if (languageSpecificContent) {
           try {
             // Parse the language-specific serialized content
@@ -366,17 +458,22 @@ export default function Workbench() {
             jsonInputToLoad = languageSpecificContent;
           } catch (err) {
             console.error(`Failed to parse language-specific ${initialLanguage} content:`, err);
-            try {
-              window.localStorage.removeItem(getLanguageInstanceKey(initialLanguage));
-            } catch (_) {
-              // ignore
+            if (fileMenu) {
+              jsonInputToLoad = languageSpecificContent;
+              setError(err instanceof Error ? err.message : 'Invalid instance data');
+            } else {
+              try {
+                localStorage.removeItem(getLanguageInstanceKey(initialLanguage));
+              } catch (_) {
+                // ignore
+              }
             }
           }
         }
 
         // 3. Fall back to legacy INSTANCE_STORAGE_KEY for JSON/YAML only.
         if (!jsonInputToLoad && initialLanguage !== 'xml') {
-          const savedInstance = window.localStorage.getItem(INSTANCE_STORAGE_KEY);
+          const savedInstance = localStorage.getItem(INSTANCE_STORAGE_KEY);
           if (savedInstance) {
             try {
               const parsedInstance = JSON.parse(savedInstance);
@@ -392,7 +489,7 @@ export default function Workbench() {
         if (jsonInputToLoad) {
           setInstanceData(instanceDataToLoad);
           setJsonInput(jsonInputToLoad);
-        } else if (persistedSchema) {
+        } else if (persistedSchema && !fileMenu) {
           // For both JSON and XML schemas, generate a default instance
           try {
             if (initialLanguage === 'xml') {
@@ -433,13 +530,30 @@ export default function Workbench() {
 
         // 5. Load ERD model from localStorage
         try {
-          const savedErdJson = window.localStorage.getItem(ERD_STORAGE_KEY);
+          const savedErdJson = localStorage.getItem(ERD_STORAGE_KEY);
           if (savedErdJson) {
             const parsedErd = JSON.parse(savedErdJson) as ErdModel;
             setErdModel(parsedErd);
           }
         } catch (err) {
           console.error('Failed to parse persisted ERD model:', err);
+        }
+
+        try {
+          const rawOrigin = localStorage.getItem(ERD_XML_ORIGIN_STORAGE_KEY);
+          if (rawOrigin) {
+            const parsedOrigin: unknown = JSON.parse(rawOrigin);
+            if (parsedOrigin && typeof parsedOrigin === 'object' &&
+              typeof (parsedOrigin as Record<string, unknown>).workbenchId === 'string' &&
+              typeof (parsedOrigin as Record<string, unknown>).rootTableId === 'string') {
+              setErdXmlOrigin({
+                workbenchId: (parsedOrigin as Record<string, string>).workbenchId,
+                rootTableId: (parsedOrigin as Record<string, string>).rootTableId,
+              });
+            }
+          }
+        } catch (originError) {
+          console.error('Failed to parse ERD XML workbench origin:', originError);
         }
       } catch (_) {
         // ignore
@@ -453,10 +567,49 @@ export default function Workbench() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    if (!hasHydratedPersistedState || markupLanguage !== 'xml' || !erdXmlOrigin) return;
+    let cancelled = false;
+    setIsErdXmlBusy(true);
+    const url = `/api/schema/erd-database/${encodeURIComponent(erdXmlOrigin.workbenchId)}`;
+    void fetch(url, { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await erdXmlResponseError(response));
+        return response.json() as Promise<ErdXmlDatabaseSnapshot>;
+      })
+      .then((snapshot) => {
+        if (cancelled) return;
+        const table = snapshot.tables.find((candidate) => candidate.id === erdXmlOrigin.rootTableId);
+        if (!table) throw new Error('The XML root entity is no longer available in this ERD database.');
+        setErdXmlRecordIds(table.records.map((record) => record.rowId));
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) {
+          toast.error(loadError instanceof Error ? loadError.message : 'Could not load ERD records.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsErdXmlBusy(false);
+      });
+    return () => { cancelled = true; };
+  }, [hasHydratedPersistedState, markupLanguage, erdXmlOrigin]);
+
+  useEffect(() => {
+    if (!hasHydratedPersistedState || markupLanguage !== 'xml' || !erdXmlOrigin ||
+      instanceData == null || erdXmlTemplateRef.current != null) return;
+    erdXmlTemplateRef.current = JSON.parse(JSON.stringify(instanceData));
+  }, [hasHydratedPersistedState, markupLanguage, erdXmlOrigin, instanceData]);
+
   // Clear cache if source changes
   useEffect(() => {
     resolutionCache.current.clear();
   }, [state.source]);
+
+  // Workspace snapshots must retain newly loaded source even while remote refs resolve.
+  useEffect(() => {
+    if (!fileMenu || !hasHydratedPersistedState || !state.source) return;
+    localStorage.setItem(getLanguageSchemaKey(markupLanguage), JSON.stringify(getPersistableSource(state)));
+  }, [state.source, hasHydratedPersistedState, markupLanguage, localStorage, fileMenu]);
 
   useEffect(() => {
     if (markupLanguage !== 'xml') {
@@ -501,7 +654,7 @@ export default function Workbench() {
     
     const initLanguage = () => {
       try {
-        const savedLanguage = window.localStorage.getItem(LANGUAGE_PREFERENCE_KEY) as MarkupLanguage | null;
+        const savedLanguage = localStorage.getItem(LANGUAGE_PREFERENCE_KEY) as MarkupLanguage | null;
         if (savedLanguage && ['json', 'yaml', 'xml'].includes(savedLanguage)) {
           setMarkupLanguageState(savedLanguage);
           previousLanguageRef.current = savedLanguage;
@@ -632,7 +785,7 @@ export default function Workbench() {
     };
     (async () => {
       try {
-        await ensureResolved(guardedDispatch, state.source);
+        await ensureResolved(guardedDispatch, state.source, localStorage);
       } catch (_) {
         /* ignore error */
       }
@@ -698,6 +851,9 @@ export default function Workbench() {
     if (markupLanguage !== 'xml' || !instanceData) return;
     
     try {
+      // Keep original XML formatting until the form changes its parsed value.
+      if (fileMenu && jsonInput.trim()
+        && JSON.stringify(parseMarkup(jsonInput, 'xml')) === JSON.stringify(instanceData)) return;
       // serializeMarkup expects { rootElementName: {...} } structure
       const serializedXml = serializeMarkup(instanceData, 'xml');
       setJsonInput(serializedXml);
@@ -864,6 +1020,7 @@ export default function Workbench() {
 
     setIsLoadingUrl(true);
     setError(null);
+    let loadedLanguage = markupLanguage;
 
     try {
       const response = await fetch(jsonUrl);
@@ -871,7 +1028,10 @@ export default function Workbench() {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       const text = await response.text();
-      const parsed = parseMarkup(text, markupLanguage);
+      loadedLanguage = detectMarkupLanguageFromPath(jsonUrl.split(/[?#]/, 1)[0]);
+      setMarkupLanguageState(loadedLanguage);
+      localStorage.setItem(LANGUAGE_PREFERENCE_KEY, loadedLanguage);
+      const parsed = parseMarkup(text, loadedLanguage);
       const asJson = JSON.stringify(parsed, null, 2);
       setJsonInput(asJson);
       setInstanceData(parsed);
@@ -882,7 +1042,7 @@ export default function Workbench() {
       if (msg.toLowerCase().includes('coming soon')) {
         toast.error(msg);
       } else {
-        setError(`Failed to load ${markupLabel[markupLanguage]} from URL: ${msg}`);
+        setError(`Failed to load ${markupLabel[loadedLanguage]} from URL: ${msg}`);
       }
     } finally {
       setIsLoadingUrl(false);
@@ -902,13 +1062,11 @@ export default function Workbench() {
         const fileName = file.name.toLowerCase();
         if (fileName.endsWith('.xml') || fileName.endsWith('.xsd')) {
           lang = 'xml';
-          setMarkupLanguageState('xml');
-          localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'xml');
         } else if (fileName.endsWith('.yaml') || fileName.endsWith('.yml')) {
           lang = 'yaml';
-          setMarkupLanguageState('yaml');
-          localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'yaml');
         }
+        setMarkupLanguageState(lang);
+        localStorage.setItem(LANGUAGE_PREFERENCE_KEY, lang);
         
         const parsedSchema = parseMarkup(content, lang) as Record<string, unknown>;
         applySourceUpdate(parsedSchema);
@@ -960,13 +1118,11 @@ export default function Workbench() {
       let lang: MarkupLanguage = 'json';
       if (schemaUrl.endsWith('.xml') || schemaUrl.endsWith('.xsd')) {
         lang = 'xml';
-        setMarkupLanguageState('xml');
-        localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'xml');
       } else if (schemaUrl.endsWith('.yaml') || schemaUrl.endsWith('.yml')) {
         lang = 'yaml';
-        setMarkupLanguageState('yaml');
-        localStorage.setItem(LANGUAGE_PREFERENCE_KEY, 'yaml');
       }
+      setMarkupLanguageState(lang);
+      localStorage.setItem(LANGUAGE_PREFERENCE_KEY, lang);
       
       const data = parseMarkup(text, lang) as Record<string, unknown>;
       applySourceUpdate(data);
@@ -1033,7 +1189,7 @@ export default function Workbench() {
     // reappear (e.g. from a stale persist-effect write racing the new source update).
     try {
       if (typeof window !== 'undefined') {
-        window.localStorage.removeItem(getLanguageSchemaKey(markupLanguage));
+        localStorage.removeItem(getLanguageSchemaKey(markupLanguage));
       }
     } catch (_) {
       /* ignore */
@@ -1469,13 +1625,7 @@ export default function Workbench() {
   const handleSaveMarkup = () => {
     if (!jsonInput.trim()) return;
     try {
-      let content: string;
-      if (markupLanguage === 'json') {
-        content = jsonInput;
-      } else {
-        const data = JSON.parse(jsonInput);
-        content = serializeMarkup(data, markupLanguage);
-      }
+      const content = jsonInput;
       const blob = new Blob([content], { type: mimeType(markupLanguage) });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1574,6 +1724,60 @@ export default function Workbench() {
     URL.revokeObjectURL(url);
   };
 
+  const [isGeneratingSqlite, setIsGeneratingSqlite] = useState(false);
+  const handleGenerateSqlite = async () => {
+    if (!erdModel || !erdDatabaseId || isGeneratingSqlite) return;
+    setIsGeneratingSqlite(true);
+    try {
+      const session = await getAuthSession();
+      if (!session.user) {
+        throw new Error('Sign in using Account before generating the SQLite database.');
+      }
+      const response = await fetch('/api/schema/generate-sqlite', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': session.csrfToken,
+        },
+        body: JSON.stringify({
+          workbenchId: erdDatabaseId,
+          tables: erdModel.tables,
+          relationships: erdModel.relationships,
+        }),
+      });
+      if (!response.ok) {
+        const responseText = await response.text();
+        let errorMessage = `SQLite generation failed (${response.status}).`;
+        try {
+          const errorBody: unknown = JSON.parse(responseText);
+          if (typeof errorBody === 'string') errorMessage = errorBody;
+          else if (errorBody && typeof errorBody === 'object' && !Array.isArray(errorBody)) {
+            const problem = errorBody as Record<string, unknown>;
+            if (typeof problem.detail === 'string') errorMessage = problem.detail;
+            else if (typeof problem.title === 'string') errorMessage = problem.title;
+          }
+        } catch {
+          if (responseText.trim()) errorMessage = responseText;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'schema-sculptor.sqlite';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success('SQLite database generated.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to generate SQLite database.');
+    } finally {
+      setIsGeneratingSqlite(false);
+    }
+  };
+
   const handleNewErd = () => {
     setErdModel({
       tables: [],
@@ -1585,7 +1789,7 @@ export default function Workbench() {
   };
 
   // Tabbed UI state
-  const [activeTab, setActiveTab] = useState<'json' | 'xmlschema' | 'schema' | 'instance' | 'output' | 'graph' | 'erd'>('json');
+  const [activeTab, setActiveTab] = useState<'json' | 'xmlschema' | 'schema' | 'instance' | 'output' | 'graph' | 'erd' | 'entities'>(isEntityWorkbench ? 'erd' : 'json');
   const [hasHydratedActiveTab, setHasHydratedActiveTab] = useState(false);
 
   // Restore last active tab from localStorage - deferred to avoid sync storage access during render
@@ -1593,8 +1797,9 @@ export default function Workbench() {
     if (typeof window === 'undefined') return;
     const timer = window.setTimeout(() => {
       try {
-        const savedTab = window.localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
-        if (savedTab && ['json', 'xmlschema', 'schema', 'instance', 'output', 'graph', 'erd'].includes(savedTab)) {
+        const savedTab = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+        const availableTabs = isEntityWorkbench ? ['erd', 'entities'] : ['json', 'xmlschema', 'schema', 'instance', 'output', 'graph'];
+        if (savedTab && availableTabs.includes(savedTab)) {
           setActiveTab(savedTab as typeof activeTab);
         }
       } catch (_) {
@@ -1610,7 +1815,7 @@ export default function Workbench() {
   useEffect(() => {
     if (typeof window === 'undefined' || !hasHydratedActiveTab) return;
     try {
-      window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
+      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
     } catch (_) {
       // ignore localStorage errors
     }
@@ -1720,9 +1925,105 @@ export default function Workbench() {
     return getAvailableXmlRootElementNames(state.source);
   }, [markupLanguage, state.source]);
 
+  const loadErdXmlRecord = async (rowId = selectedErdXmlRowId) => {
+    if (!erdXmlOrigin || !rowId) return;
+    setIsErdXmlBusy(true);
+    try {
+      const url = `/api/schema/erd-xml/${encodeURIComponent(erdXmlOrigin.workbenchId)}/${encodeURIComponent(erdXmlOrigin.rootTableId)}/${encodeURIComponent(rowId)}`;
+      const response = await fetch(url, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(await erdXmlResponseError(response));
+      const xml = await response.text();
+      const savedRowId = response.headers.get('X-ERD-Row-Id');
+      if (!savedRowId || savedRowId !== rowId || !/^\d+$/.test(savedRowId)) {
+        throw new Error('The ERD service returned a record that does not match the selection.');
+      }
+      const parsed = parseMarkup(xml, 'xml');
+      setInstanceData(parsed);
+      setJsonInput(xml);
+      setSelectedErdXmlRowId(savedRowId);
+      setLoadedErdXmlRowId(savedRowId);
+      setActiveTab('instance');
+    } catch (loadError) {
+      toast.error(loadError instanceof Error ? loadError.message : 'Could not load the ERD XML record.');
+    } finally {
+      setIsErdXmlBusy(false);
+    }
+  };
+
+  const startNewErdXmlGraph = () => {
+    if (erdXmlTemplateRef.current == null) {
+      toast.error('The ERD XML template is not ready yet.');
+      return;
+    }
+    const template = JSON.parse(JSON.stringify(erdXmlTemplateRef.current));
+    setSelectedErdXmlRowId('');
+    setLoadedErdXmlRowId('');
+    setInstanceData(template);
+    setJsonInput(serializeMarkup(template, 'xml'));
+  };
+
+  const selectedErdXmlRecordIndex = erdXmlRecordIds.indexOf(Number(selectedErdXmlRowId));
+  const previousErdXmlRowId = selectedErdXmlRecordIndex > 0
+    ? erdXmlRecordIds[selectedErdXmlRecordIndex - 1]
+    : undefined;
+  const nextErdXmlRowId = selectedErdXmlRecordIndex < 0
+    ? erdXmlRecordIds[0]
+    : erdXmlRecordIds[selectedErdXmlRecordIndex + 1];
+
+  const saveErdXmlRecord = async () => {
+    if (!erdXmlOrigin || instanceData == null) return;
+    setIsErdXmlBusy(true);
+    try {
+      const hasInvalidUrl = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="url"]'))
+        .some((input) => !input.checkValidity());
+      if (hasInvalidUrl) {
+        throw new Error('Correct invalid URL values before saving the ERD graph.');
+      }
+      const xml = serializeMarkup(instanceData, 'xml');
+      const session = await getAuthSession();
+      const rowId = selectedErdXmlRowId ? Number(selectedErdXmlRowId) : null;
+      if (rowId !== null && selectedErdXmlRowId !== loadedErdXmlRowId) {
+        throw new Error('Load the selected ERD record before saving it.');
+      }
+      if (rowId !== null && (!Number.isSafeInteger(rowId) || rowId <= 0)) {
+        throw new Error('Select a valid ERD record before saving.');
+      }
+      const endpoint = `/api/schema/erd-xml/${encodeURIComponent(erdXmlOrigin.workbenchId)}/${encodeURIComponent(erdXmlOrigin.rootTableId)}${rowId === null ? '' : `/${rowId}`}`;
+      const response = await fetch(endpoint, {
+        method: rowId === null ? 'POST' : 'PUT',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/xml',
+          'X-CSRF-TOKEN': session.csrfToken,
+        },
+        body: xml,
+      });
+      if (!response.ok) throw new Error(await erdXmlResponseError(response));
+      const savedXml = await response.text();
+      const savedRowId = response.headers.get('X-ERD-Row-Id');
+      if (!savedRowId || !/^\d+$/.test(savedRowId)) {
+        throw new Error('The ERD service saved the graph but did not return its record ID.');
+      }
+      setInstanceData(parseMarkup(savedXml, 'xml'));
+      setJsonInput(savedXml);
+      setSelectedErdXmlRowId(savedRowId);
+      setLoadedErdXmlRowId(savedRowId);
+      setErdXmlRecordIds((current) => current.includes(Number(savedRowId))
+        ? current
+        : [...current, Number(savedRowId)]);
+      toast.success('XML entity graph saved to the ERD database.');
+    } catch (saveError) {
+      toast.error(saveError instanceof Error ? saveError.message : 'Could not save the ERD XML record.');
+    } finally {
+      setIsErdXmlBusy(false);
+    }
+  };
+
   return (
     <TooltipProvider>
-    <div className={styles.container}>
+    <div className={`${styles.container}${fileMenu ? ` ${styles.embeddedContainer}` : ''}`}>
+      {hasHydratedPersistedState && <ApiFormOriginNotice />}
+      {collectionInput && <XmlCollectionDialog input={collectionInput} onClose={() => setCollectionInput(null)} />}
       {/* Hidden file inputs — top-level so menu items can trigger them from any active tab */}
       <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept={acceptAttr(markupLanguage)} style={{ display: 'none' }} />
       <input type="file" ref={schemaFileInputRef} onChange={handleSchemaFileUpload} accept=".json,.xml,.xsd,.yaml,.yml,application/json,application/xml" style={{ display: 'none' }} />
@@ -1733,7 +2034,7 @@ export default function Workbench() {
         <span className={styles.menuLogo}>Schema Sculptor</span>
         
         {/* Language selector as toggle group */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 24 }}>
+        {!isEntityWorkbench && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 24 }}>
           <span style={{ fontSize: 12, fontWeight: 500, color: '#666' }}>{t('workbench.language')}:</span>
           <ToggleGroup
             type="single"
@@ -1753,11 +2054,12 @@ export default function Workbench() {
               XML
             </ToggleGroupItem>
           </ToggleGroup>
-        </div>
+        </div>}
         
         <Menubar loop>
+          {fileMenu}
           {/* Markup document operations — label tracks selected language */}
-          <MenubarMenu>
+          {!isEntityWorkbench && <MenubarMenu>
             <MenubarTrigger>{t('workbench.markupMenu', { language: markupLabel[markupLanguage] })}</MenubarTrigger>
             <MenubarContent>
               <MenubarItem onSelect={() => fileInputRef.current?.click()}>
@@ -1806,13 +2108,24 @@ export default function Workbench() {
                 )
               )}
             </MenubarContent>
-          </MenubarMenu>
+          </MenubarMenu>}
 
           {/* Schema operations - hidden for YAML since it uses JSON schema */}
-          {markupLanguage !== 'yaml' && (
+          {!isEntityWorkbench && markupLanguage !== 'yaml' && (
             <MenubarMenu>
               <MenubarTrigger>{t('workbench.schemaMenu')}</MenubarTrigger>
               <MenubarContent>
+                {markupLanguage === 'xml' && <MenubarItem onSelect={() => {
+                  try {
+                    setCollectionInput({
+                      xml: jsonInput,
+                      schema: state.source ? serializeMarkup(state.source, 'xml') : '',
+                    });
+                  } catch (failure) {
+                    console.error('Failed to prepare XML collection:', failure);
+                    setError(failure instanceof Error ? failure.message : t('collection.failed'));
+                  }
+                }}>{t('collection.title')}</MenubarItem>}
                 <MenubarItem onSelect={() => schemaFileInputRef.current?.click()}>
                   <FileUp size={14} style={{ marginRight: 6 }} />
                   Open Schema&hellip;
@@ -1902,7 +2215,7 @@ export default function Workbench() {
           )}
 
           {/* Entity Relationship Diagram operations */}
-          <MenubarMenu>
+          {isEntityWorkbench && <MenubarMenu>
             <MenubarTrigger>ERD</MenubarTrigger>
             <MenubarContent>
               <MenubarItem onSelect={handleNewErd}>
@@ -1922,8 +2235,12 @@ export default function Workbench() {
                 <Download size={14} style={{ marginRight: 6 }} />
                 Export SQL
               </MenubarItem>
+              <MenubarItem onSelect={handleGenerateSqlite} disabled={!erdModel || !erdDatabaseId || isGeneratingSqlite}>
+                <Download size={14} style={{ marginRight: 6 }} />
+                {isGeneratingSqlite ? 'Generating SQLite database…' : 'Generate SQLite database'}
+              </MenubarItem>
             </MenubarContent>
-          </MenubarMenu>
+          </MenubarMenu>}
 
           {/* About */}
           <MenubarMenu>
@@ -1940,12 +2257,12 @@ export default function Workbench() {
             </MenubarContent>
           </MenubarMenu>
         </Menubar>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto', marginRight: 12 }}>
+        {!isEntityWorkbench && <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginLeft: 'auto', marginRight: 12 }}>
           <DraftIndicator detectedDraft={detectedDraft} />
           <small className={styles.menuStatusBadge} suppressHydrationWarning data-testid="schema-source-badge">
             Source: {state.resolvedCache ? 'resolved' : state.source ? 'source' : 'none'}
           </small>
-        </div>
+        </div>}
       </div>
 
       {/* ── URL load dialog — markup document ───────────────────────── */}
@@ -2027,15 +2344,20 @@ export default function Workbench() {
       </Dialog>
 
       <div className={styles.tabs}>
+        {!isEntityWorkbench && <>
         <button className={activeTab === 'json' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('json')}>{markupLabel[markupLanguage]} Input</button>
         <button className={activeTab === 'instance' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('instance')}>Instance Form</button>
         <button className={activeTab === 'xmlschema' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('xmlschema')}>Schema Input</button>
         <button className={activeTab === 'schema' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('schema')}>Schema Form</button>
         <button className={activeTab === 'graph' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('graph')}>Schema Graph</button>
-        <button className={activeTab === 'erd' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('erd')}>Entity Graph</button>
+        </>}
+        {isEntityWorkbench && <>
+          <button className={activeTab === 'erd' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('erd')}>Entity Graph</button>
+          <button className={activeTab === 'entities' ? styles.activeTab : styles.tab} onClick={() => setActiveTab('entities')}>Entity Data</button>
+        </>}
       </div>
 
-      <div className={`${styles.tabPanel}${activeTab === 'graph' ? ` ${styles.tabPanelFlush}` : ''}${activeTab === 'erd' ? ` ${styles.tabPanelFlush}` : ''}`}>
+      <div className={`${styles.tabPanel}${activeTab === 'graph' || activeTab === 'erd' || activeTab === 'entities' ? ` ${styles.tabPanelFlush}` : ''}`}>
         {activeTab === 'graph' && (
           <>
             {editorSchema ? (
@@ -2052,7 +2374,7 @@ export default function Workbench() {
             ) : state.source ? (
               <div className={styles.emptyState}>Resolving schema&hellip;</div>
             ) : (
-              <div className={styles.emptyState}>Load or generate a schema to begin editing</div>
+              <div className={styles.emptyState}><HelpTip>Load or generate a schema to begin editing</HelpTip></div>
             )}
           </>
         )}
@@ -2067,12 +2389,12 @@ export default function Workbench() {
                   <SchemaSourceEditor
                     schema={state.source as any}
                     onChange={(newSchema) => {
-                      applySourceUpdate(newSchema);
+                      applyXmlSchemaEdit(newSchema);
                     }}
                     schemaLanguage={markupLanguage === 'yaml' ? 'json' : markupLanguage}
                   />
                 ) : (
-                  <div className={styles.emptyState}>Load or generate a schema to begin editing</div>
+                  <div className={styles.emptyState}><HelpTip>Load or generate a schema to begin editing</HelpTip></div>
                 )}
               </div>
             </div>
@@ -2099,7 +2421,7 @@ export default function Workbench() {
                       schema={xmlSchemaDefinition as any}
                       value={state.source as any}
                       onChange={(newSchema) => {
-                        applySourceUpdate(newSchema);
+                        applyXmlSchemaEdit(newSchema);
                       }}
                       rootSchema={state.source as any}
                       autoExpandAll={true}
@@ -2108,10 +2430,11 @@ export default function Workbench() {
                     />
                   ) : (
                     <div className={styles.emptyState}>
-                      <div>{state.source ? 'Loading XMLSchema.xsd walking schema...' : 'Load or generate an XSD schema to begin editing'}</div>
-                      <div style={{ fontSize: 12, marginTop: 16, maxWidth: 400 }}>
+                      {state.source ? <div role="status">Loading XMLSchema.xsd walking schema...</div> :
+                        <HelpTip>Load or generate an XSD schema to begin editing</HelpTip>}
+                      <HelpTip label="Schema Form">
                         Tip: Use <strong>Schema menu → Load from URL</strong> or <strong>Open Schema File</strong> to load an XSD.
-                      </div>
+                      </HelpTip>
                       <div style={{ marginTop: 12 }}>
                         <button className={styles.controlButton} onClick={handleLoadDemoXsdControls} style={{ marginRight: 8 }}>Load demo controls XSD</button>
                         <button className={styles.controlButton} onClick={handleLoadLocalXsd}>Load local XMLSchema.xsd</button>
@@ -2220,33 +2543,15 @@ export default function Workbench() {
                       }}
                       onPropertyRename={(oldName, newName, path = []) => {
                         if (!instanceData) return;
-                        if (path.length > 0) {
-                          // Nested: traverse path in instanceData
-                          let obj: any = instanceData;
-                          let parent: any = null;
-                          let key: string | null = null;
-                          for (let i = 0; i < path.length; i++) {
-                            parent = obj;
-                            key = path[i];
-                            obj = obj?.[key];
-                          }
-                          if (parent && key && typeof obj !== 'undefined') {
-                            parent[newName] = obj;
-                            delete parent[oldName];
-                            setInstanceData({ ...instanceData });
-                          }
-                        } else {
-                          setInstanceData((prev: any) => {
-                            if (!prev) return prev;
-                            return renamePropertyInObject(prev, oldName, newName);
-                          });
-                        }
+                        setInstanceData((previousInstance: unknown) => (
+                          renameJsonInstancePropertyAtSchemaPath(previousInstance, path, oldName, newName)
+                        ));
                       }}
                     />
                   ) : state.source ? (
                     <div className={styles.emptyState}>Resolving schema&hellip;</div>
                   ) : (
-                    <div className={styles.emptyState}>Load or generate a schema to begin editing</div>
+                    <div className={styles.emptyState}><HelpTip>Load or generate a schema to begin editing</HelpTip></div>
                   )
                 )}
               </div>
@@ -2353,6 +2658,71 @@ export default function Workbench() {
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <h2 className={styles.panelTitle}>Instance Form</h2>
+              {markupLanguage === 'xml' && erdXmlOrigin && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <select
+                    aria-label="ERD record"
+                    value={selectedErdXmlRowId}
+                    onChange={(event) => {
+                      if (event.target.value) {
+                        setSelectedErdXmlRowId(event.target.value);
+                        setLoadedErdXmlRowId('');
+                      } else {
+                        startNewErdXmlGraph();
+                      }
+                    }}
+                    disabled={isErdXmlBusy}
+                  >
+                    <option value="">New graph</option>
+                    {erdXmlRecordIds.map((rowId) => (
+                      <option key={rowId} value={String(rowId)}>Record #{rowId}</option>
+                    ))}
+                  </select>
+                  <button
+                    className={styles.controlButton}
+                    onClick={() => previousErdXmlRowId && void loadErdXmlRecord(String(previousErdXmlRowId))}
+                    disabled={isErdXmlBusy || !previousErdXmlRowId}
+                    aria-label="Previous ERD record"
+                  >
+                    Previous
+                  </button>
+                  <span aria-live="polite">
+                    {selectedErdXmlRecordIndex < 0
+                      ? `New graph${erdXmlRecordIds.length ? ` · ${erdXmlRecordIds.length} saved` : ''}`
+                      : `Record ${selectedErdXmlRecordIndex + 1} of ${erdXmlRecordIds.length}`}
+                  </span>
+                  <button
+                    className={styles.controlButton}
+                    onClick={() => nextErdXmlRowId && void loadErdXmlRecord(String(nextErdXmlRowId))}
+                    disabled={isErdXmlBusy || !nextErdXmlRowId}
+                    aria-label="Next ERD record"
+                  >
+                    Next
+                  </button>
+                  <button
+                    className={styles.controlButton}
+                    onClick={() => void loadErdXmlRecord()}
+                    disabled={isErdXmlBusy || !selectedErdXmlRowId}
+                  >
+                    Load from ERD
+                  </button>
+                  <button
+                    className={styles.controlButton}
+                    onClick={startNewErdXmlGraph}
+                    disabled={isErdXmlBusy || erdXmlTemplateRef.current == null}
+                  >
+                    New graph
+                  </button>
+                  <button
+                    className={styles.controlButton}
+                    onClick={() => void saveErdXmlRecord()}
+                    disabled={isErdXmlBusy || instanceData == null ||
+                      Boolean(selectedErdXmlRowId && selectedErdXmlRowId !== loadedErdXmlRowId)}
+                  >
+                    {selectedErdXmlRowId ? 'Save to ERD' : 'Create in ERD'}
+                  </button>
+                </div>
+              )}
             </div>
             {markupLanguage === 'xml' ? (
               // XML Instance Form - render raw XML documents
@@ -2370,9 +2740,9 @@ export default function Workbench() {
                   />
                 </div>
               ) : !state.source ? (
-                <div className={styles.emptyState}>Load an XML schema to edit instance data</div>
+                <div className={styles.emptyState}><HelpTip>Load an XML schema to edit instance data</HelpTip></div>
               ) : (
-                <div className={styles.emptyState}>Paste XML instance data in the "XML Input" tab to view and edit it here</div>
+                <div className={styles.emptyState}><HelpTip>Paste XML instance data in the "XML Input" tab to view and edit it here</HelpTip></div>
               )
             ) : (
               // JSON/YAML Instance Form
@@ -2390,7 +2760,7 @@ export default function Workbench() {
               ) : state.source ? (
                 <div className={styles.emptyState}>Resolving schema&hellip;</div>
               ) : (
-                <div className={styles.emptyState}>Generate a schema to edit instance data</div>
+                <div className={styles.emptyState}><HelpTip>Generate a schema to edit instance data</HelpTip></div>
               )
             )}
           </div>
@@ -2451,6 +2821,15 @@ export default function Workbench() {
             />
           ) : (
             <div className={styles.emptyState}>Open one or more DbContext C# files to create an ERD.</div>
+          )
+        )}
+        {activeTab === 'entities' && (
+          erdDatabaseIdError ? (
+            <div className={styles.emptyState} role="alert">{erdDatabaseIdError}</div>
+          ) : erdModel && erdDatabaseId ? (
+            <ErdEntityWorkbench model={erdModel} workbenchId={erdDatabaseId} />
+          ) : (
+            <div className={styles.emptyState}>Open or create an entity diagram before managing entity data.</div>
           )
         )}
       </div>

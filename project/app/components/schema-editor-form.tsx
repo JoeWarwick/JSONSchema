@@ -387,13 +387,13 @@ export function SchemaEditorForm({
     const required = (schema.required as string[]) || [];
     const newRequired = required.map((r) => (r === oldName ? newName : r));
 
+    if (onPropertyRename) {
+      onPropertyRename(oldName, newName, path);
+    }
     updateSchema({
       properties,
       required: newRequired.length > 0 ? newRequired : undefined,
     });
-    if (onPropertyRename) {
-      onPropertyRename(oldName, newName, path);
-    }
   };
 
   const handleDeleteProperty = (propertyName: string) => {
@@ -1456,6 +1456,8 @@ export function SchemaEditorForm({
                   onRename={(newName) => updatePropertyName(propertyName, newName)}
                   onDelete={() => handleDeleteProperty(propertyName)}
                   path={[...path, 'properties', propertyName]}
+                  instanceData={instanceData}
+                  onPropertyRename={onPropertyRename}
                   isImported={isSchemaImported?.(propertySchema as Record<string, unknown>, [...path, 'properties', propertyName])}
                   isSchemaImported={isSchemaImported}
                   onResolve={onResolve}
@@ -1850,6 +1852,8 @@ interface PropertyEditorProps {
   onRename: (newName: string) => void;
   onDelete: () => void;
   path?: string[];
+  instanceData?: unknown;
+  onPropertyRename?: (oldName: string, newName: string, path?: string[]) => void;
   isImported?: boolean;
   isSchemaImported?: (schema: Record<string, unknown>, path?: string[]) => boolean;
   onResolve?: (path: string[]) => Promise<void>;
@@ -1868,6 +1872,8 @@ function PropertyEditor({
   onRename,
   onDelete,
   path = [],
+  instanceData,
+  onPropertyRename,
   isImported,
   isSchemaImported,
   onResolve,
@@ -2109,6 +2115,8 @@ function PropertyEditor({
             schema={propertySchema} 
             onChange={onUpdate} 
             path={path} 
+            instanceData={instanceData}
+            onPropertyRename={onPropertyRename}
             isSchemaImported={isSchemaImported} // child inherits imported status if it's the same ref
             onResolve={onResolve}
             rootSchema={rootSchema}

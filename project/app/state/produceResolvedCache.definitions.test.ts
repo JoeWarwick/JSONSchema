@@ -1,4 +1,5 @@
-import { describe, it, expect } from '@jest/globals';
+import { describe, it } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { produceResolvedCache } from './schemaReducer';
 
 describe('produceResolvedCache - Definitions Preservation', () => {
@@ -36,11 +37,11 @@ describe('produceResolvedCache - Definitions Preservation', () => {
     const result = produceResolvedCache(resolved, sourceIsObject, source) as any;
 
     // The key test: result should have $defs preserved
-    expect(result).toBeDefined();
-    expect(result.$defs).toBeDefined();
-    expect(result.$defs.job).toBeDefined();
-    expect(result.$defs.env).toBeDefined();
-    expect(result.$defs.job.properties.name).toEqual({ type: 'string' });
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean(result.$defs !== undefined, true, false);
+    assertBoolean(result.$defs.job !== undefined, true, false);
+    assertBoolean(result.$defs.env !== undefined, true, false);
+    assertEqual(result.$defs.job.properties.name, { type: 'string' }, true, false);
   });
 
   it('preserves definitions (legacy key) from source', async () => {
@@ -66,10 +67,10 @@ describe('produceResolvedCache - Definitions Preservation', () => {
 
     const result = produceResolvedCache(resolved, sourceIsObject, source) as any;
 
-    expect(result).toBeDefined();
-    expect(result.definitions).toBeDefined();
-    expect(result.definitions.person).toBeDefined();
-    expect(result.definitions.person.properties.name).toEqual({ type: 'string' });
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean(result.definitions !== undefined, true, false);
+    assertBoolean(result.definitions.person !== undefined, true, false);
+    assertEqual(result.definitions.person.properties.name, { type: 'string' }, true, false);
   });
 
   it('preserves $defs when resolved is null but source has them', async () => {
@@ -92,9 +93,9 @@ describe('produceResolvedCache - Definitions Preservation', () => {
 
     const result = produceResolvedCache(resolved, sourceIsObject, source) as any;
 
-    expect(result).toBeDefined();
-    expect(result.$defs).toBeDefined();
-    expect(result.$defs.tag).toBeDefined();
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean(result.$defs !== undefined, true, false);
+    assertBoolean(result.$defs.tag !== undefined, true, false);
   });
 
   it('adds $defs to resolved when it lacks them but source has them', async () => {
@@ -128,9 +129,9 @@ describe('produceResolvedCache - Definitions Preservation', () => {
 
     const result = produceResolvedCache(resolved, sourceIsObject, source) as any;
 
-    expect(result).toBeDefined();
-    expect(result.$defs).toBeDefined();
-    expect(result.$defs.address).toBeDefined();
+    assertBoolean(result !== undefined, true, false);
+    assertBoolean(result.$defs !== undefined, true, false);
+    assertBoolean(result.$defs.address !== undefined, true, false);
   });
 
   it('does not mutate source $defs (deep copy)', async () => {
@@ -156,14 +157,14 @@ describe('produceResolvedCache - Definitions Preservation', () => {
     const result = produceResolvedCache(resolved, sourceIsObject, source) as any;
 
     // Result should have $defs
-    expect(result.$defs).toBeDefined();
+    assertBoolean(result.$defs !== undefined, true, false);
 
     // Source should be unchanged
-    expect(JSON.stringify(source.$defs)).toBe(originalDefsString);
+    assertEqual(JSON.stringify(source.$defs), originalDefsString, false, false);
 
     // Result's $defs should be a different object (deep copy, not reference)
     if (result.$defs && source.$defs) {
-      expect(result.$defs).not.toBe(source.$defs);
+      assertEqual(result.$defs, source.$defs, false, true);
     }
   });
 });

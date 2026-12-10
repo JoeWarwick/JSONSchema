@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertBoolean, assertContains, assertEqual } from '~/test/node-test-helpers';
 import { parseMarkup, serializeMarkup } from './markup';
 
 describe('Nested Choices Data Persistence', () => {
@@ -20,11 +22,11 @@ describe('Nested Choices Data Persistence', () => {
     const root = parsed.root;
 
     // Verify initial structure
-    expect(root.email).toBeDefined();
-    expect(root.email.personalEmail).toBeDefined();
+    assertBoolean(root.email !== undefined, true, false);
+    assertBoolean(root.email.personalEmail !== undefined, true, false);
     // XML wraps text in {#text: value} format
     const verificationDate = root.email.personalEmail.verificationDate;
-    expect(verificationDate['#text'] || verificationDate).toBe('2024-01-15');
+    assertEqual(verificationDate['#text'] || verificationDate, '2024-01-15', false, false);
 
     // Simulate switching nested choice from personalEmail to workEmail
     const updated = {
@@ -71,8 +73,8 @@ describe('Nested Choices Data Persistence', () => {
     }
 
     // Verify switch happened
-    expect(updated.email.workEmail).toBeDefined();
-    expect(updated.email.personalEmail).toBeUndefined();
+    assertBoolean(updated.email.workEmail !== undefined, true, false);
+    assertEqual(updated.email.personalEmail, undefined, false, false);
 
     // Now switch back to personalEmail - data should be recoverable
     const restored = {
@@ -118,22 +120,22 @@ describe('Nested Choices Data Persistence', () => {
     }
 
     // Verify data restoration
-    expect(restored.email.personalEmail).toBeDefined();
-    expect(restored.email.personalEmail.verificationDate).toBe('2024-01-15');
-    expect(restored.email.workEmail).toBeUndefined();
+    assertBoolean(restored.email.personalEmail !== undefined, true, false);
+    assertEqual(restored.email.personalEmail.verificationDate, '2024-01-15', false, false);
+    assertEqual(restored.email.workEmail, undefined, false, false);
 
     // Verify serialization works at each step
     const serializedInitial = serializeMarkup({ root }, 'xml');
-    expect(serializedInitial).toContain('personalEmail');
-    expect(serializedInitial).toContain('verificationDate');
+    assertContains(serializedInitial, 'personalEmail');
+    assertContains(serializedInitial, 'verificationDate');
 
     const serializedSwitched = serializeMarkup({ root: updated }, 'xml');
-    expect(serializedSwitched).toContain('workEmail');
-    expect(serializedSwitched).not.toContain('personalEmail');
+    assertContains(serializedSwitched, 'workEmail');
+    assertContains(serializedSwitched, 'personalEmail', true);
 
     const serializedRestored = serializeMarkup({ root: restored }, 'xml');
-    expect(serializedRestored).toContain('personalEmail');
-    expect(serializedRestored).not.toContain('workEmail');
+    assertContains(serializedRestored, 'personalEmail');
+    assertContains(serializedRestored, 'workEmail', true);
   });
 
   it('should handle multiple choice levels independently', () => {
@@ -155,8 +157,8 @@ describe('Nested Choices Data Persistence', () => {
     };
 
     // Verify both structures exist independently
-    expect(emailStructure.email).toBeDefined();
-    expect(phoneStructure.phone).toBeDefined();
+    assertBoolean(emailStructure.email !== undefined, true, false);
+    assertBoolean(phoneStructure.phone !== undefined, true, false);
 
     // If user has email + personalEmail, then switches first choice to phone
     // and then back to email, personalEmail data should be restorable from
@@ -185,12 +187,12 @@ describe('Nested Choices Data Persistence', () => {
     const nestedKey = `choice_${instanceHash}_${nestedChoicePath.join('.')}_0`;
     const deepKey = `choice_${instanceHash}_${deepNestedPath.join('.')}_0`;
 
-    expect(simpleKey).toBe('choice_abc123_root_0');
-    expect(nestedKey).toBe('choice_abc123_root.email_0');
-    expect(deepKey).toBe('choice_abc123_root.email.contact-info_0');
+    assertEqual(simpleKey, 'choice_abc123_root_0', false, false);
+    assertEqual(nestedKey, 'choice_abc123_root.email_0', false, false);
+    assertEqual(deepKey, 'choice_abc123_root.email.contact-info_0', false, false);
 
     // Each key is unique and includes full context path
-    expect(simpleKey).not.toBe(nestedKey);
-    expect(nestedKey).not.toBe(deepKey);
+    assertEqual(simpleKey, nestedKey, false, true);
+    assertEqual(nestedKey, deepKey, false, true);
   });
 });

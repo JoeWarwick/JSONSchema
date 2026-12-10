@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { resolveSchema } from "~/utils/schema-resolver";
 
 const unresolved = {
@@ -26,20 +28,20 @@ const unresolved = {
 describe('json-schema-ref-parser availability', () => {
   test('module can be dynamically imported', async () => {
     const parser = await import('json-schema-ref-parser');
-    expect(parser).toBeTruthy();
+    assertBoolean(parser, true, false);
     // dereference should be available on default export or module itself
     const deref = (parser as any).default?.dereference || (parser as any).dereference;
-    expect(typeof deref).toBe('function');
+    assertEqual(typeof deref, 'function', false, false);
   });
 
   test('resolveSchema uses parser when available and returns object-root schema', async () => {
     const resolved = await resolveSchema(unresolved as any);
-    expect(resolved).toBeTruthy();
+    assertBoolean(resolved, true, false);
     // Should not expose top-level $defs after deref
-    expect((resolved as any).$defs).toBeUndefined();
+    assertEqual((resolved as any).$defs, undefined, false, false);
     // Should have object root with properties that include `order`
-    expect((resolved as any).type).toBe('object');
-    expect((resolved as any).properties).toBeTruthy();
-    expect(Object.prototype.hasOwnProperty.call((resolved as any).properties, 'order')).toBe(true);
+    assertEqual((resolved as any).type, 'object', false, false);
+    assertBoolean((resolved as any).properties, true, false);
+    assertEqual(Object.prototype.hasOwnProperty.call((resolved as any).properties, 'order'), true, false, false);
   });
 });

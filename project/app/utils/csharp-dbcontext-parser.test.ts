@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { arrayContaining, assertEqual, objectContaining, stringMatching } from '~/test/node-test-helpers';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDbContextFiles } from './csharp-dbcontext-parser';
@@ -16,54 +18,54 @@ describe('parseDbContextFiles', () => {
     const files = fixtureFiles().filter((file) => file.name === 'SchoolContext.cs');
     const model = parseDbContextFiles(files);
 
-    expect(model.tables.map((table) => table.name)).toEqual([
+    assertEqual(model.tables.map((table) => table.name), [
       'Course', 'CourseAssignment', 'Department', 'Enrollment', 'Instructor', 'OfficeAssignment', 'Student',
-    ]);
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({ dependentTable: 'OfficeAssignment', principalTable: 'Instructor', explicit: true }),
-      expect.objectContaining({ dependentTable: 'Department', principalTable: 'Instructor', explicit: true }),
-    ]));
-    expect(model.diagnostics).toEqual([]);
+    ], true, false);
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({ dependentTable: 'OfficeAssignment', principalTable: 'Instructor', explicit: true }),
+      objectContaining({ dependentTable: 'Department', principalTable: 'Instructor', explicit: true }),
+    ]), true, false);
+    assertEqual(model.diagnostics, [], true, false);
   });
 
   it('parses the school DbContext fixture into tables and columns', () => {
     const model = parseDbContextFiles(fixtureFiles());
-    expect(model.tables.map((table) => table.name)).toEqual([
+    assertEqual(model.tables.map((table) => table.name), [
       'Course', 'CourseAssignment', 'Department', 'Enrollment', 'Instructor', 'OfficeAssignment', 'Student',
-    ]);
+    ], true, false);
 
     const enrollment = model.tables.find((table) => table.name === 'Enrollment');
-    expect(enrollment?.columns).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'EnrollmentID', isPrimaryKey: true }),
-      expect.objectContaining({ name: 'CourseID', isForeignKey: true, foreignKeyTarget: 'Course' }),
-      expect.objectContaining({ name: 'StudentID', isForeignKey: true, foreignKeyTarget: 'Student' }),
-    ]));
+    assertEqual(enrollment?.columns, arrayContaining([
+      objectContaining({ name: 'EnrollmentID', isPrimaryKey: true }),
+      objectContaining({ name: 'CourseID', isForeignKey: true, foreignKeyTarget: 'Course' }),
+      objectContaining({ name: 'StudentID', isForeignKey: true, foreignKeyTarget: 'Student' }),
+    ]), true, false);
   });
 
   it('resolves Fluent relationships before convention inference', () => {
     const model = parseDbContextFiles(fixtureFiles());
     const office = model.relationships.find((relationship) => relationship.dependentTable === 'OfficeAssignment');
-    expect(office).toEqual(expect.objectContaining({
+    assertEqual(office, objectContaining({
       principalTable: 'Instructor',
       foreignKeyColumns: ['InstructorID'],
       principalCardinality: 'one',
       dependentCardinality: 'one',
       explicit: true,
-    }));
+    }), true, false);
 
     const department = model.relationships.find((relationship) => relationship.dependentTable === 'Department');
-    expect(department).toEqual(expect.objectContaining({ principalTable: 'Instructor', explicit: true }));
+    assertEqual(department, objectContaining({ principalTable: 'Instructor', explicit: true }), true, false);
   });
 
   it('discovers inferred one-to-many relationships and the join entity', () => {
     const model = parseDbContextFiles(fixtureFiles());
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({ dependentTable: 'Enrollment', principalTable: 'Course', dependentCardinality: 'many' }),
-      expect.objectContaining({ dependentTable: 'Enrollment', principalTable: 'Student', dependentCardinality: 'many' }),
-      expect.objectContaining({ dependentTable: 'CourseAssignment', principalTable: 'Course' }),
-      expect.objectContaining({ dependentTable: 'CourseAssignment', principalTable: 'Instructor' }),
-      expect.objectContaining({ dependentTable: 'Course', principalTable: 'Department' }),
-    ]));
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({ dependentTable: 'Enrollment', principalTable: 'Course', dependentCardinality: 'many' }),
+      objectContaining({ dependentTable: 'Enrollment', principalTable: 'Student', dependentCardinality: 'many' }),
+      objectContaining({ dependentTable: 'CourseAssignment', principalTable: 'Course' }),
+      objectContaining({ dependentTable: 'CourseAssignment', principalTable: 'Instructor' }),
+      objectContaining({ dependentTable: 'Course', principalTable: 'Department' }),
+    ]), true, false);
   });
 
   it('inherits base class members and infers collection-navigation relationships', () => {
@@ -89,24 +91,24 @@ public class FeedSet : Subscribable
     ]);
 
     const feedSet = model.tables.find((table) => table.name === 'FeedSet');
-    expect(feedSet?.columns).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'Id', isPrimaryKey: true }),
-    ]));
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({
+    assertEqual(feedSet?.columns, arrayContaining([
+      objectContaining({ name: 'Id', isPrimaryKey: true }),
+    ]), true, false);
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({
         dependentTable: 'Subscribable',
         principalTable: 'FeedSet',
         foreignKeyColumns: ['FeedSetID'],
         dependentCardinality: 'many',
         explicit: false,
       }),
-    ]));
-    expect(model.diagnostics).toEqual(expect.arrayContaining([
-      expect.objectContaining({
+    ]), true, false);
+    assertEqual(model.diagnostics, arrayContaining([
+      objectContaining({
         severity: 'warning',
-        message: expect.stringContaining('Inferred relationship Subscribable -> FeedSet from navigation Feeds.'),
+        message: stringMatching('Inferred relationship Subscribable -> FeedSet from navigation Feeds.'),
       }),
-    ]));
+    ]), true, false);
   });
 
   it('defaults self-referential navigation names to parent and children when inferring relationships', () => {
@@ -129,8 +131,8 @@ public class TreeNode
       },
     ]);
 
-    expect(model.relationships).toEqual(expect.arrayContaining([
-      expect.objectContaining({
+    assertEqual(model.relationships, arrayContaining([
+      objectContaining({
         dependentTable: 'TreeNode',
         principalTable: 'TreeNode',
         foreignKeyColumns: ['ParentId'],
@@ -138,6 +140,6 @@ public class TreeNode
         principalNavigation: 'Children',
         explicit: false,
       }),
-    ]));
+    ]), true, false);
   });
 });

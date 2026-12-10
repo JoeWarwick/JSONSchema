@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import schemaReducer, { initialSchemaState, SET_RESOLVED_CACHE, isSchemaImported } from '../schemaReducer';
 
 describe('schemaReducer provenance', () => {
@@ -12,11 +14,11 @@ describe('schemaReducer provenance', () => {
       }
     };
     const next = schemaReducer(initial, { type: SET_RESOLVED_CACHE, payload: resolved } as any);
-    expect(next).toBeTruthy();
+    assertBoolean(next, true, false);
     const person = (next.resolvedCache as any).properties && (next.resolvedCache as any).properties.person;
-    expect(person).toBeTruthy();
+    assertBoolean(person, true, false);
     // The inlined person should carry a __from marker with the original ref
-    expect(person.__from).toBe('#/$defs/User');
+    assertEqual(person.__from, '#/$defs/User', false, false);
   });
 
   test('inlined object property ref gets __from set to the original $ref', () => {
@@ -31,11 +33,11 @@ describe('schemaReducer provenance', () => {
       }
     };
     const next = schemaReducer(initial, { type: SET_RESOLVED_CACHE, payload: resolved } as any);
-    expect(next).toBeTruthy();
+    assertBoolean(next, true, false);
     const address = (next.resolvedCache as any).properties && (next.resolvedCache as any).properties.address;
-    expect(address).toBeTruthy();
+    assertBoolean(address, true, false);
     // The inlined address should carry a __from marker with the original ref
-    expect(address.__from).toBe('#/$defs/Address');
+    assertEqual(address.__from, '#/$defs/Address', false, false);
   });
 
   test('isSchemaImported reports true for an inlined property by path', () => {
@@ -50,8 +52,8 @@ describe('schemaReducer provenance', () => {
       }
     };
     const next = schemaReducer(initial, { type: SET_RESOLVED_CACHE, payload: resolved } as any);
-    expect(next).toBeTruthy();
+    assertBoolean(next, true, false);
     // Pass the reducer state and the path to the property — should report imported
-    expect(isSchemaImported(next, ['address'])).toBe(true);
+    assertEqual(isSchemaImported(next, ['address']), true, false, false);
   });
 });

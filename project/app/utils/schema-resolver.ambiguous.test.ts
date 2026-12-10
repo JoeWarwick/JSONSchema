@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { rehydrateSchema } from "~/utils/schema-resolver";
 
 describe('schema-resolver ambiguous mapping heuristics', () => {
@@ -34,10 +36,10 @@ describe('schema-resolver ambiguous mapping heuristics', () => {
     const out = rehydrateSchema(original as any, resolved as any) as any;
 
     // Tie-breaker should pick 'apple' (alphabetical) and merge `common.maxLength` into it
-    expect(out.$defs).toBeTruthy();
-    expect(out.$defs.apple).toBeTruthy();
-    expect(out.$defs.apple.properties.common.maxLength).toBe(10);
+    assertBoolean(out.$defs, true, false);
+    assertBoolean(out.$defs.apple, true, false);
+    assertEqual(out.$defs.apple.properties.common.maxLength, 10, false, false);
     // Ensure banana was not modified with the maxLength
-    expect(out.$defs.banana.properties.common.maxLength).toBeUndefined();
+    assertEqual(out.$defs.banana.properties.common.maxLength, undefined, false, false);
   });
 });

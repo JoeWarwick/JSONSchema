@@ -1,4 +1,5 @@
 import type { ValidationFacets } from '../utils/schema-compiler';
+import { browserStorage } from '../state/workbench-context';
 
 export function generateChoiceStorageKey(instanceXml: any, path: string[], optionName: string): string {
   const normalizedPath = path.length > 0 ? path.join('/') : 'root';
@@ -7,20 +8,20 @@ export function generateChoiceStorageKey(instanceXml: any, path: string[], optio
   return `choice_${normalizedPath}_${normalizedOptionName}`;
 }
 
-export function saveChoiceDataToStorage(instanceXml: any, path: string[], optionName: string, data: any): void {
+export function saveChoiceDataToStorage(instanceXml: any, path: string[], optionName: string, data: any, storage: Storage = browserStorage): void {
   try {
     const key = generateChoiceStorageKey(instanceXml, path, optionName);
-    localStorage.setItem(key, JSON.stringify(data));
+    storage.setItem(key, JSON.stringify(data));
     console.log(`[ChoiceStorage] Saved ${optionName} to ${key}`);
   } catch (error) {
     console.warn('[ChoiceStorage] Failed to save choice data:', error);
   }
 }
 
-export function restoreChoiceDataFromStorage(instanceXml: any, path: string[], optionName: string): any {
+export function restoreChoiceDataFromStorage(instanceXml: any, path: string[], optionName: string, storage: Storage = browserStorage): any {
   try {
     const key = generateChoiceStorageKey(instanceXml, path, optionName);
-    const stored = localStorage.getItem(key);
+    const stored = storage.getItem(key);
     if (stored) {
       console.log(`[ChoiceStorage] Restored ${optionName} from ${key}`);
       return JSON.parse(stored);
@@ -84,6 +85,42 @@ export function facetsToHint(facets: ValidationFacets | undefined): string | nul
 }
 
 export const normalizeXmlName = (name: unknown): string => String(name ?? '').replace(/^.*:/, '');
+
+export function resolveInstanceChildKey(container: unknown, name: string): string | undefined {
+  if (!container || typeof container !== 'object' || Array.isArray(container)) return undefined;
+  if (Object.prototype.hasOwnProperty.call(container, name)) return name;
+  const localName = normalizeXmlName(name);
+  const matches = Object.keys(container).filter(key =>
+    !key.startsWith('@') && !key.startsWith('_') && !key.startsWith('#')
+    && normalizeXmlName(key) === localName);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function synchronizeXmlChildOrder(value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  if (Array.isArray(value)) {
+    value.forEach(synchronizeXmlChildOrder);
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  for (const [key, child] of Object.entries(record)) {
+    if (!key.startsWith('@') && !key.startsWith('_') && !key.startsWith('#')) {
+      synchronizeXmlChildOrder(child);
+    }
+  }
+  if (!Array.isArray(record.__childrenInOrder)) return;
+  const occurrences = new Map<string, number>();
+  // Order entries are a secondary view of the current keyed values, not independent snapshots.
+  record.__childrenInOrder = record.__childrenInOrder.flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== 'object' || !('tagName' in entry) || typeof entry.tagName !== 'string') return [];
+    const key = entry.tagName;
+    const current = record[key];
+    const index = occurrences.get(key) ?? 0;
+    occurrences.set(key, index + 1);
+    const child = Array.isArray(current) ? current[index] : index === 0 ? current : undefined;
+    return child === undefined ? [] : [{ ...entry, value: child }];
+  });
+}
 
 export function getReferencedElementNames(schema: unknown): Set<string> {
   const schemaRoot = getSchemaRootNode(schema);
@@ -159,15 +196,40 @@ export function resolveInstanceChildData(
     `xsd:${normalizedBase}`,
   ].filter(Boolean));
 
+  const findMatchesInOrderedEntries = (container: any): any[] => {
+    if (!container || typeof container !== 'object' || !Array.isArray(container.__childrenInOrder)) return [];
+
+    const matches = container.__childrenInOrder.filter((entry: any) => {
+      if (!entry || typeof entry !== 'object') return false;
+      const tagName = typeof entry.tagName === 'string' ? entry.tagName : '';
+      const tagLocal = normalizeXmlName(tagName);
+      return candidateNames.has(tagName) || candidateNames.has(tagLocal) || candidateNames.has(normalizeXmlName(tagName));
+    });
+
+    return matches.map((entry: any) => entry.value);
+  };
+
+  const directValue = value && typeof value === 'object' ? value : null;
+  if (directValue) {
+    const orderedMatches = findMatchesInOrderedEntries(directValue);
+    if (orderedMatches.length > 0) return orderedMatches.length === 1 ? orderedMatches[0] : orderedMatches;
+  }
+
   for (const key of candidateNames) {
     const result = value?.[key];
     if (result !== undefined) return result;
   }
+  const directKey = !isRootLevel ? resolveInstanceChildKey(value, childElementName) : undefined;
+  if (directKey !== undefined) return value[directKey];
 
   if (isRootLevel && rootElementName && value && typeof value === 'object' && !Array.isArray(value)) {
     const wrapperKey = findRootWrapperKey(value, rootElementName);
     const unwrappedValue = wrapperKey ? value[wrapperKey] : value[rootElementName];
+
     if (typeof unwrappedValue === 'object' && unwrappedValue !== null) {
+      const orderedMatches = findMatchesInOrderedEntries(unwrappedValue);
+      if (orderedMatches.length > 0) return orderedMatches.length === 1 ? orderedMatches[0] : orderedMatches;
+
       for (const key of candidateNames) {
         const result = unwrappedValue[key];
         if (result !== undefined) return result;

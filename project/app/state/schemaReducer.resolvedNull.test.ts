@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertBoolean, assertEqual } from '~/test/node-test-helpers';
 import { getEditorSchema } from "~/state/schemaReducer";
 
 describe('schemaReducer resolved=null behavior', () => {
@@ -14,11 +16,11 @@ describe('schemaReducer resolved=null behavior', () => {
     };
 
     const editor = getEditorSchema(state) as any;
-    expect(editor).toBeTruthy();
-    expect(editor.properties).toBeTruthy();
+    assertBoolean(editor, true, false);
+    assertBoolean(editor.properties, true, false);
     // Ensure current reducer behavior is captured: editor sees $ref placeholder
-    expect(editor.properties.order.$ref).toBe('#/$defs/order');
+    assertEqual(editor.properties.order.$ref, '#/$defs/order', false, false);
     // Editor should not expose top-level $defs
-    expect(editor.$defs).toBeUndefined();
+    assertEqual(editor.$defs, undefined, false, false);
   });
 });

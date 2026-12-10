@@ -1,3 +1,5 @@
+import { describe, test } from 'node:test';
+import { assertEqual } from '~/test/node-test-helpers';
 import { generateSchema } from './schema-generator';
 
 describe('generateSchema', () => {
@@ -22,7 +24,7 @@ describe('generateSchema', () => {
       current = current.properties.child;
     }
 
-    expect(current.properties.child.description).toBe('Maximum recursion depth reached');
+    assertEqual(current.properties.child.description, 'Maximum recursion depth reached', false, false);
   });
 
   test('handles circular references without overflowing the stack', () => {
@@ -31,7 +33,7 @@ describe('generateSchema', () => {
 
     const schema = generateSchema(circular);
 
-    expect(schema.type).toBe('object');
-    expect((schema.properties as any).self.description).toBe('Circular reference detected');
+    assertEqual(schema.type, 'object', false, false);
+    assertEqual((schema.properties as any).self.description, 'Circular reference detected', false, false);
   });
 });

@@ -1,18 +1,37 @@
 import React from 'react';
+import { FormActionRow, FormFieldGroup } from './form-field-layout';
+import { HelpTip } from './help-tip';
 
 // Instance-form-specific RHS editors.
 // This file is intentionally forked from xml-rhs-editors.tsx so
 // XML Instance Form behavior can evolve independently from graph tooling.
 import type { Node as FlowNode } from 'reactflow';
-import type { NodeData, InlineSimpleTypeData, SimpleTypeFacets, XmlNodeKind, XmlNodeRhsEditorProps } from './types';
+import type { NodeData, XmlNodeKind, XmlNodeRhsEditorProps } from './types';
 import { PropertyForm, XmlAnnotationFieldAuto, XmlReadOnlyHint } from './xml-editor-controls';
 import { XML_SCHEMA_PROPERTY_CONFIGS, SpecialAttributesEditor } from './xml-schema-root-settings-controls';
-import { EnumerationListEditor, FacetsEditor, InlineSimpleTypeEditor, ListValuesEditor, MemberTypesListEditor, ReferencedEnumerationList, XmlTypeSelector } from './xml-simple-type-controls';
+import { XmlTypeSelector } from './xml-simple-type-controls';
 import { XmlInstanceSimpleTypeEditor } from './xml-instance-simple-type-editor';
 import { XmlInstanceComplexTypeEditor } from './xml-instance-complex-type-editor';
 import { XmlInstanceAttributeGroupEditor } from './xml-instance-attribute-group-editor';
 import { XmlInstanceAttributeEditor, XmlInstanceAttributeSimpleTypeEditor } from './xml-instance-attribute-editors';
 import { XSD_BUILTIN_SIMPLE_TYPES } from '~/utils/xsd-types';
+
+export function getXsdAuthoringChildOptions(localName: string, prefix: string) {
+  const children = ['sequence', 'choice', 'all'].includes(localName)
+    ? [{ name: 'element', maxOccurs: Number.POSITIVE_INFINITY }]
+    : localName === 'restriction'
+      ? [
+          { name: 'enumeration', maxOccurs: Number.POSITIVE_INFINITY },
+          ...['length', 'minLength', 'maxLength', 'pattern'].map(name => ({ name, maxOccurs: 1 })),
+        ]
+      : [];
+  return children.map(child => ({
+    ...child,
+    name: `${prefix}${child.name}`,
+    label: `Add ${prefix}${child.name}`,
+    minOccurs: 0,
+  }));
+}
 
 /**
  * XmlAttributesManager - A reusable control for managing attributes on XML schema elements.
@@ -118,7 +137,7 @@ export function XmlAttributesManager({
                   cursor: isInherited ? 'default' : 'pointer',
                 }}
               >
-                <span>+</span>
+                {!isInherited && <span>-</span>}
                 <span>{badgeLabel}</span>
                 {isInherited ? <span style={{ fontSize: 10 }}>(inherited)</span> : null}
               </button>
@@ -194,28 +213,6 @@ export function XmlAttributesManager({
   );
 }
 
-/**
- * Read-only display of enumeration values inherited from a named simpleType referenced via
- * `type="X"` (as opposed to an inline/anonymous simpleType owned by this node) — editing must
-
-
-/**
- * Add/edit control for a restriction's single-value facets (`xs:pattern`,
- * `xs:minInclusive`/`xs:maxInclusive`, `xs:minLength`/`xs:maxLength`,
- * `xs:totalDigits`/`xs:fractionDigits`, `xs:whiteSpace`) — unlike `xs:enumeration` these
- * are each at most one occurrence, so a plain labeled text input per facet suffices.
- */
-const SIMPLE_TYPE_FACET_FIELDS: Array<[keyof SimpleTypeFacets, string]> = [
-  ['pattern', 'Pattern'],
-  ['minInclusive', 'Min Inclusive'],
-  ['maxInclusive', 'Max Inclusive'],
-  ['minLength', 'Min Length'],
-  ['maxLength', 'Max Length'],
-  ['totalDigits', 'Total Digits'],
-  ['fractionDigits', 'Fraction Digits'],
-  ['whiteSpace', 'White Space'],
-];
-
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function XmlCompositorEditor({ node, onChange, readOnlySource, getNodeByName }: XmlNodeRhsEditorProps) {
   if (!node) return null;
@@ -239,7 +236,8 @@ function XmlCompositorEditor({ node, onChange, readOnlySource, getNodeByName }: 
     <form style={{ display: 'flex', flexDirection: 'column', gap: 10 }} onSubmit={(e) => e.preventDefault()}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>{String(data.xmlNodeKind || 'Compositor')} Editor</div>
       {readOnly && <XmlReadOnlyHint source={readOnlySource!} />}
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <FormFieldGroup group="occurrence">
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
         <span style={{ fontSize: 12 }}>minOccurs</span>
         <input
           aria-label="minOccurs"
@@ -247,11 +245,11 @@ function XmlCompositorEditor({ node, onChange, readOnlySource, getNodeByName }: 
           disabled={readOnly}
           onChange={(e) => setMinOccurs(e.target.value)}
           onBlur={() => onChange({ id: node.id, xmlMinOccurs: minOccurs })}
-          style={{ padding: 6, borderRadius: 6, border: '1px solid #ccc' }}
+          style={{ padding: 6, borderRadius: 6, border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }}
           placeholder="1"
         />
       </label>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
         <span style={{ fontSize: 12 }}>maxOccurs</span>
         <input
           aria-label="maxOccurs"
@@ -259,10 +257,11 @@ function XmlCompositorEditor({ node, onChange, readOnlySource, getNodeByName }: 
           disabled={readOnly}
           onChange={(e) => setMaxOccurs(e.target.value)}
           onBlur={() => onChange({ id: node.id, xmlMaxOccurs: maxOccurs })}
-          style={{ padding: 6, borderRadius: 6, border: '1px solid #ccc' }}
+          style={{ padding: 6, borderRadius: 6, border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }}
           placeholder="1 or unbounded"
         />
       </label>
+      </FormFieldGroup>
 
       <div style={{ fontWeight: 600, fontSize: 12, color: 'var(--graph-text)' }}>Elements</div>
 
@@ -339,9 +338,9 @@ function XmlAnyEditor({ node, getNodeByName }: XmlNodeRhsEditorProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>xs:any (wildcard content)</div>
-      <div style={{ fontSize: 12, color: '#888', fontStyle: 'italic' }}>
+      <HelpTip>
         Matches any element from the given namespace; not individually editable.
-      </div>
+      </HelpTip>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ fontSize: 12 }}>namespace</span>
         <span style={{ fontSize: 12, fontFamily: 'monospace' }}>{String(data.xmlAnyNamespace ?? '##any')}</span>
@@ -400,6 +399,7 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
     <form style={{ display: 'flex', flexDirection: 'column', gap: 10 }} onSubmit={(e) => e.preventDefault()}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>Element Editor</div>
       {readOnly && <XmlReadOnlyHint source={readOnlySource!} />}
+      <FormFieldGroup group="identity">
       {!isRef && (
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ fontSize: 12 }}>Name</span>
@@ -449,6 +449,7 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
           />
         )}
       </label>
+      </FormFieldGroup>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ fontSize: 12 }}>Widget</span>
         <select
@@ -484,7 +485,7 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
           />
         </label>
       ) : null}
-      <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+      <FormFieldGroup group="occurrence">
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
           <span style={{ fontSize: 12 }}>minOccurs</span>
           <input
@@ -509,8 +510,8 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
             style={{ padding: 6, borderRadius: 6, border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }}
           />
         </label>
-      </label>
-      <label style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+      </FormFieldGroup>
+      <FormFieldGroup group="defaults">
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
           <span style={{ fontSize: 12 }}>default</span>
           <input
@@ -535,7 +536,8 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
             style={{ padding: 6, borderRadius: 6, border: '1px solid #ccc' }}
           />
         </label>
-      </label>
+      </FormFieldGroup>
+      <FormActionRow>
       <label style={{ display: 'flex', flexDirection: 'row', gap: 6, alignItems: 'center' }}>
         <input
           type="checkbox"
@@ -564,6 +566,22 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
         />
         <span style={{ fontSize: 12 }}>Mixed Content</span>
       </label>
+      {!data.xmlHasInlineComplexType && !readOnly && !isRef && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <HelpTip>
+            This element is currently simpleType-backed. Convert it to ComplexType before adding xs:attribute or xs:anyAttribute.
+          </HelpTip>
+          <button
+            type="button"
+            aria-label="Convert to ComplexType"
+            onClick={() => onChange({ id: node.id, xmlConvertToComplexType: true })}
+            style={{ whiteSpace: 'nowrap', padding: '4px 10px', borderRadius: 999, border: '1px solid var(--graph-node-border, #4b5563)', backgroundColor: 'var(--graph-node-bg-subtle, #1f2937)', color: 'var(--graph-text, #e5e7eb)', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}
+          >
+            Convert to ComplexType
+          </button>
+        </div>
+      )}
+      </FormActionRow>
       {data.xmlHasInlineComplexType ? (
         !readOnly ? (
           <XmlAttributesManager
@@ -596,31 +614,13 @@ function XmlElementEditor({ node, onChange, readOnlySource, getNodeByName }: Xml
                   boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.04)',
                 }}
               >
-                <span>+</span>
+                <span>{hasAnyAttributeNamespace ? '-' : '+'}</span>
                 <span>Any #ns</span>
               </button>
             ) : null}
           />
         ) : null
-      ) : (
-        !readOnly && !isRef ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: '#666', background: '#fff7ed', border: '1px solid #f5c2b7', borderRadius: 6, padding: 8 }}>
-            <div>
-              This element is currently simpleType-backed. Convert it to ComplexType before adding xs:attribute or xs:anyAttribute.
-            </div>
-            <button
-              type="button"
-              aria-label="Convert to ComplexType"
-              onClick={() => {
-                onChange({ id: node.id, xmlConvertToComplexType: true });
-              }}
-              style={{ alignSelf: 'flex-start', padding: '4px 10px', borderRadius: 999, border: '1px solid var(--graph-node-border, #4b5563)', backgroundColor: 'var(--graph-node-bg-subtle, #1f2937)', color: 'var(--graph-text, #e5e7eb)', cursor: 'pointer', fontSize: 11, fontWeight: 600 }}
-            >
-              Convert to ComplexType
-            </button>
-          </div>
-        ) : null
-      )}
+      ) : null}
 
       <div style={{ fontWeight: 600, fontSize: 12, color: 'var(--graph-text)' }}>Elements</div>
 
@@ -748,7 +748,10 @@ function NamespacesListEditor({
                 borderRadius: 3,
                 border: '1px solid #ddd',
                 fontSize: 11,
-                flex: 1,
+                width: 320,
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+                flex: '0 1 320px',
               }}
             />
             <button
@@ -818,7 +821,10 @@ function NamespacesListEditor({
               borderRadius: 3,
               border: '1px solid #ddd',
               fontSize: 11,
-              flex: 1,
+              width: 320,
+              maxWidth: '100%',
+              boxSizing: 'border-box',
+              flex: '0 1 320px',
             }}
           />
           <button
@@ -1103,9 +1109,9 @@ function XmlSchemaEditor({ node, onChange, onToggleShowAnnotations, xmlShowAnnot
             <span>Show Annotations</span>
           </label>
           {xmlShowAnnotations === true && (
-            <div style={{ fontSize: 11, color: 'var(--graph-muted)', marginTop: 6 }}>
+            <HelpTip>
               Annotation entries follow document order.
-            </div>
+            </HelpTip>
           )}
         </div>
       ) : null}
@@ -1151,9 +1157,9 @@ function XmlSchemaEditor({ node, onChange, onToggleShowAnnotations, xmlShowAnnot
             <span>Show Imports</span>
           </label>
           {xmlShowImports === true && (
-            <div style={{ fontSize: 11, color: 'var(--graph-muted)', marginTop: 6 }}>
+            <HelpTip>
               Import entries follow document order.
-            </div>
+            </HelpTip>
           )}
         </div>
       ) : null}
@@ -1236,5 +1242,5 @@ export function XmlNodeRhsEditor({ node, onChange, onToggleShowAnnotations, xmlS
   if (kind === 'sequence' || kind === 'choice' || kind === 'all') return <XmlCompositorEditor node={node} onChange={onChange} readOnlySource={readOnlySource} getNodeByName={getNodeByName} />;
   if (kind === 'any') return <XmlAnyEditor node={node} onChange={onChange} getNodeByName={getNodeByName} />;
 
-  return <div style={{ color: '#888', fontStyle: 'italic' }}>Select a schema, SimpleType, ComplexType, attribute, element, or compositor node to edit.</div>;
+  return <HelpTip>Select a schema, SimpleType, ComplexType, attribute, element, or compositor node to edit.</HelpTip>;
 }

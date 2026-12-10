@@ -1,3 +1,5 @@
+import { describe, it } from 'node:test';
+import { assertBoolean, assertEqual, objectContaining } from '~/test/node-test-helpers';
 import { getEditorSchema } from './schemaReducer';
 import type { SchemaState } from './schemaReducer';
 
@@ -47,23 +49,23 @@ describe('schemaReducer - mutation prevention', () => {
       const rootSchema = state.resolvedCache as any;
 
       // Verify editorSchema does NOT have $defs
-      expect(editorSchema.$defs).toBeUndefined();
-      expect(editorSchema.properties).toBeDefined();
+      assertEqual(editorSchema.$defs, undefined, false, false);
+      assertBoolean(editorSchema.properties !== undefined, true, false);
 
       // Verify state.resolvedCache STILL HAS $defs (not mutated)
-      expect(rootSchema.$defs).toBeDefined();
-      expect(rootSchema.$defs).toEqual(resolvedCacheWithDefs.$defs);
+      assertBoolean(rootSchema.$defs !== undefined, true, false);
+      assertEqual(rootSchema.$defs, resolvedCacheWithDefs.$defs, true, false);
 
       // Verify the $defs content is unchanged
-      expect(JSON.stringify(rootSchema.$defs)).toBe(originalDefsJson);
+      assertEqual(JSON.stringify(rootSchema.$defs), originalDefsJson, false, false);
 
       // Verify we didn't accidentally share references
-      expect((editorSchema as any) === state.resolvedCache).toBe(false);
-      expect((editorSchema as any).properties === rootSchema.properties).toBe(false);
+      assertEqual((editorSchema as any) === state.resolvedCache, false, false, false);
+      assertEqual((editorSchema as any).properties === rootSchema.properties, false, false, false);
     }
 
     // Triple-check: original ref should still have $defs
-    expect(resolvedCacheRef.$defs).toBeDefined();
+    assertBoolean(resolvedCacheRef.$defs !== undefined, true, false);
   });
 
   it('editorSchema and rootSchema should be independent objects', () => {
@@ -93,22 +95,22 @@ describe('schemaReducer - mutation prevention', () => {
     const rootSchema = state.resolvedCache as any;
 
     // Both should be objects
-    expect(editorSchema).toEqual(expect.objectContaining({ type: 'object' }));
-    expect(state.resolvedCache).toEqual(expect.objectContaining({ type: 'object' }));
+    assertEqual(editorSchema, objectContaining({ type: 'object' }), true, false);
+    assertEqual(state.resolvedCache, objectContaining({ type: 'object' }), true, false);
 
     // But they should NOT be the same reference
-    expect(editorSchema).not.toBe(state.resolvedCache);
+    assertEqual(editorSchema, state.resolvedCache, false, true);
 
     // editorSchema should NOT have $defs
-    expect(editorSchema.$defs).toBeUndefined();
+    assertEqual(editorSchema.$defs, undefined, false, false);
 
     // rootSchema SHOULD have $defs
-    expect(rootSchema.$defs).toBeDefined();
-    expect(rootSchema.$defs.Event).toBeDefined();
+    assertBoolean(rootSchema.$defs !== undefined, true, false);
+    assertBoolean(rootSchema.$defs.Event !== undefined, true, false);
 
     // Mutating editorSchema should not affect resolved cache
     (editorSchema as any).mutated = true;
-    expect((state.resolvedCache as any).mutated).toBeUndefined();
+    assertEqual((state.resolvedCache as any).mutated, undefined, false, false);
   });
 
   it('should handle nested properties without losing $defs across renders', () => {
@@ -142,20 +144,20 @@ describe('schemaReducer - mutation prevention', () => {
 
     // Check all editor schemas
     editorSchemas.forEach((schema) => {
-      expect(schema.$defs).toBeUndefined();
-      expect(schema.properties?.user).toBeDefined();
+      assertEqual(schema.$defs, undefined, false, false);
+      assertBoolean(schema.properties?.user !== undefined, true, false);
     });
 
     // Check state.resolvedCache still intact
     const rootSchema = state.resolvedCache as any;
-    expect(rootSchema.$defs).toBeDefined();
-    expect(rootSchema.$defs.User).toBeDefined();
-    expect(rootSchema.properties.user).toBeDefined();
+    assertBoolean(rootSchema.$defs !== undefined, true, false);
+    assertBoolean(rootSchema.$defs.User !== undefined, true, false);
+    assertBoolean(rootSchema.properties.user !== undefined, true, false);
 
     // Verify all editor schemas differ from state
     editorSchemas.forEach((schema) => {
-      expect(schema).not.toBe(state.resolvedCache);
-      expect(schema.properties).not.toBe(rootSchema.properties);
+      assertEqual(schema, state.resolvedCache, false, true);
+      assertEqual(schema.properties, rootSchema.properties, false, true);
     });
   });
 });

@@ -1,6 +1,7 @@
+import { describe, it } from 'node:test';
+import { assertBoolean, assertComparison, assertContains, assertDom } from '~/test/node-test-helpers';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
 import { GraphicalSchemaEditor } from '../graphical-schema-editor';
 
 describe('GraphicalSchemaEditor - patternProperties support', () => {
@@ -29,7 +30,7 @@ describe('GraphicalSchemaEditor - patternProperties support', () => {
 
     // The pattern node should appear with a concise label 'pattern'
     const patternNodes = await screen.findAllByText((content) => typeof content === 'string' && content.trim().toLowerCase() === 'pattern');
-    expect(patternNodes.length).toBeGreaterThan(0);
+    assertComparison(patternNodes.length, 0, '>', false);
     const patternNode = patternNodes.find(n => n.closest('[data-testid^="rf__node-"]')) || patternNodes[0];
 
     // Select the pattern node to open the editor
@@ -37,16 +38,16 @@ describe('GraphicalSchemaEditor - patternProperties support', () => {
 
     // The Pattern Key editor should be shown
     const patternKeyInput = await screen.findByLabelText('Pattern Key');
-    expect(patternKeyInput).toBeInTheDocument();
+    assertDom(patternKeyInput, 'in-document', undefined, false);
 
     // Change the pattern key to an invalid value and blur -> should show validation and NOT update schema
     fireEvent.change(patternKeyInput, { target: { value: '(' } });
     fireEvent.blur(patternKeyInput);
     const errorMsg = await screen.findByText('Invalid regular expression');
-    expect(errorMsg).toBeInTheDocument();
+    assertDom(errorMsg, 'in-document', undefined, false);
 
     // Schema should still contain the original pattern key
-    expect(Object.keys(latestSchema.properties.jobs.patternProperties)).toContain('^job_');
+    assertContains(Object.keys(latestSchema.properties.jobs.patternProperties), '^job_');
 
     // Add an explicit test: invalid edit should NOT mutate the schema and should show helper text
     // Change to an invalid pattern and blur
@@ -54,20 +55,20 @@ describe('GraphicalSchemaEditor - patternProperties support', () => {
     fireEvent.blur(patternKeyInput);
 
     // The UI should show the validation error and helper text
-    expect(await screen.findByText('Invalid regular expression')).toBeInTheDocument();
-    expect(await screen.findByText('Pattern not saved until valid')).toBeInTheDocument();
+    assertDom(await screen.findByText('Invalid regular expression'), 'in-document', undefined, false);
+    assertDom(await screen.findByText('Pattern not saved until valid'), 'in-document', undefined, false);
 
     // Schema should still contain the original pattern key (no mutation)
-    expect(Object.keys(latestSchema.properties.jobs.patternProperties)).toContain('^job_');
+    assertContains(Object.keys(latestSchema.properties.jobs.patternProperties), '^job_');
 
     // Now enter a valid value and blur - schema should update
     fireEvent.change(patternKeyInput, { target: { value: '^jobX_' } });
     fireEvent.blur(patternKeyInput);
     await waitFor(() => {
       const jobProps = latestSchema?.properties?.jobs || {};
-      expect(jobProps.patternProperties).toBeDefined();
-      expect(Object.keys(jobProps.patternProperties)).toContain('^jobX_');
-      expect(Object.keys(jobProps.patternProperties)).not.toContain('^job_');
+      assertBoolean(jobProps.patternProperties !== undefined, true, false);
+      assertContains(Object.keys(jobProps.patternProperties), '^jobX_');
+      assertContains(Object.keys(jobProps.patternProperties), '^job_', true);
     });
   });
 
@@ -90,6 +91,6 @@ describe('GraphicalSchemaEditor - patternProperties support', () => {
     fireEvent.contextMenu(jobsNode);
 
     const addPropertyItem = await screen.findByRole('button', { name: 'Add Property' });
-    expect(addPropertyItem).toBeDisabled();
+    assertDom(addPropertyItem, 'disabled', undefined, false);
   });
 });
