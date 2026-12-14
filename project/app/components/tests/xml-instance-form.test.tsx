@@ -137,6 +137,28 @@ describe('XmlInstanceForm trigger-row behavior', () => {
     assertContains(serializeMarkup(latest, 'xml'), '1990-04-23');
   });
 
+  test('lets date attribute pickers inherit the color scheme and retains edits', () => {
+    const schema = parseMarkup(`
+      <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+        <xs:element name="record"><xs:complexType>
+          <xs:attribute name="version" type="xs:date"/>
+        </xs:complexType></xs:element>
+      </xs:schema>`, 'xml');
+    let latest = parseMarkup('<record version="2026-12-14"/>', 'xml');
+    function Editor() {
+      const [value, setValue] = React.useState(latest);
+      return <XmlInstanceForm schema={schema} rootSchema={schema} value={value} autoExpandAll
+        onChange={next => { latest = next; setValue(next); }} />;
+    }
+    renderForm(<Editor />);
+    const version = screen.getByTestId('xml-attr-record-version');
+    assertDom(version, 'attribute', ['type', 'date'], false);
+    assertEqual((version as HTMLInputElement).style.colorScheme, '', false, false);
+    fireEvent.change(version, { target: { value: '2026-12-15' } });
+    assertEqual(new DOMParser().parseFromString(serializeMarkup(latest, 'xml'), 'application/xml')
+      .documentElement.getAttribute('version'), '2026-12-15', false, false);
+  });
+
   each(test, ['', 'tns:'])('edits parsed %s XML leaves without stale order values or duplicate elements', async prefix => {
     const schema = parseMarkup(`
       <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"

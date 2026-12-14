@@ -1,0 +1,13 @@
+.dateTimeInput {
+  color: #333;
+  background: #fff;
+}
+
+.dateTimeInput::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 1;
+}
+
+:global(.dark-theme) .dateTimeInput::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}

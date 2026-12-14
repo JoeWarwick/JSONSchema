@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useMemo, useRef } from 
 import { AutoFormFields } from './form-field-layout';
 import { useWorkbenchStorage } from "../state/workbench-context";
 import styles from "./xml-instance-form.module.css";
+import valueInputStyles from "./xml-instance-value-input.module.css";
 import { Trash2, ChevronDown, ChevronRight, Plus, Maximize2, Minimize2 } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip/tooltip";
 import { XmlNodeRhsEditor as XmlInstanceNodeRhsEditor, getXsdAuthoringChildOptions } from './xml-instance-rhs-editors';
@@ -2867,7 +2868,7 @@ function XmlElementNode({
                                     <input
                                       id={`xml-attr-input-${sanitize(element.tagName)}-${sanitize(attr.name)}`}
                                       data-testid={`xml-attr-${sanitize(element.tagName)}-${sanitize(attr.name)}`}
-                                      className={styles.input}
+                                      className={inputType === 'date' ? `${styles.input} ${valueInputStyles.dateTimeInput}` : styles.input}
                                       type={inputType}
                                       value={String(attr.value ?? '')}
                                       onChange={(e) => {

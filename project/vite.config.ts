@@ -18,6 +18,9 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
     },
     server: {
+      watch: {
+        ignored: ['**/dotnet-schema-service/**'],
+      },
       proxy: {
         '/api': {
           target: apiProxyTarget,

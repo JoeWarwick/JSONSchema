@@ -43,6 +43,10 @@ A small ASP.NET Core service for XML schema inference and default-instance gener
 
 ## Run
 
+Install the .NET 10 SDK and ASP.NET Core runtime version 10.0.16 or later.
+After updating the runtime, restart the service. Rebuild and redeploy
+self-contained deployments so they include the updated runtime.
+
 ```bash
 cd project/dotnet-schema-service
  dotnet run --project src/SchemaService/SchemaService.csproj
