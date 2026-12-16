@@ -3,7 +3,7 @@ import { assertContains, assertEqual, assertLength, objectContaining } from '~/t
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDbContextFiles } from './csharp-dbcontext-parser';
-import { erdModelToGraph } from './erd-graph';
+import { erdModelToGraph, hasMinimumErdTableGap } from './erd-graph';
 import type { ErdSourceFile } from '../types/erd';
 
 function fixtureModel() {
@@ -23,6 +23,11 @@ describe('erdModelToGraph', () => {
     assertEqual(graph.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y)), true, false, false);
   });
 
+  it('keeps at least 10px of clearance between generated table boxes', () => {
+    const graph = erdModelToGraph(fixtureModel());
+    assertEqual(hasMinimumErdTableGap(graph.nodes), true, false, false);
+  });
+
   it('creates directed relationship edges with cardinality labels', () => {
     const graph = erdModelToGraph(fixtureModel());
     const enrollmentCourse = graph.edges.find((edge) => edge.id.startsWith('Enrollment->Course:'));
@@ -33,8 +38,8 @@ describe('erdModelToGraph', () => {
   it('attaches relationship edges to the nearest sides of each table', () => {
     const graph = erdModelToGraph(fixtureModel());
     const enrollmentCourse = graph.edges.find((edge) => edge.id.startsWith('Enrollment->Course:'));
-    assertEqual(enrollmentCourse, objectContaining({ sourcePosition: 'right', targetPosition: 'left' }), true, false);
-    assertEqual(enrollmentCourse, objectContaining({ sourceHandle: 'source-right', targetHandle: 'target-left' }), true, false);
+    assertEqual(enrollmentCourse, objectContaining({ sourcePosition: 'left', targetPosition: 'right' }), true, false);
+    assertEqual(enrollmentCourse, objectContaining({ sourceHandle: 'source-left', targetHandle: 'target-right' }), true, false);
   });
 
   it('prunes edges whose endpoints are missing from the graph', () => {

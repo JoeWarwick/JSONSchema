@@ -3,6 +3,7 @@ import {
   attachEdgePositions,
   buildRelationshipEdge,
   buildTableNode,
+  hasMinimumErdTableGap,
   pruneGraphEdges,
   type ErdGraph,
 } from './erd-graph-core';
@@ -10,7 +11,7 @@ import { layoutErdGraph } from './erd-layout';
 
 export type { ErdTableNodeData, ErdRelationshipEdgeData, ErdGraph, ErdLayoutMeta } from './erd-graph-core';
 export type { LayoutErdGraphOptions } from './erd-layout';
-export { countEdgeCrossings, tableWidth, tableHeight, cardinalityLabel } from './erd-graph-core';
+export { countEdgeCrossings, tableWidth, tableHeight, cardinalityLabel, hasMinimumErdTableGap } from './erd-graph-core';
 export { layoutErdGraph, countErdGraphCrossings } from './erd-layout';
 
 export interface ErdModelToGraphOptions {

@@ -1,18 +1,344 @@
-.container {
+.page {
   min-height: 100vh;
+  color: var(--color-neutral-12);
+  background: var(--color-neutral-1);
+}
+
+.header,
+.footer {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 18px var(--space-6);
 }
 
-.content {
-  text-align: center;
+.header {
+  min-height: 72px;
 }
 
-.title {
-  font: var(--font-heading);
+.brand,
+.headerLink,
+.footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.brandMark {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--color-accent-contrast);
+  background: var(--color-accent-9);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.headerLink,
+.footer a {
+  color: var(--color-neutral-11);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.headerLink span,
+.footer a span {
+  color: var(--color-accent-11);
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  min-height: 440px;
+  align-items: center;
+  border-top: 1px solid var(--color-neutral-4);
+  border-bottom: 1px solid var(--color-neutral-4);
+  background:
+    radial-gradient(ellipse at 82% 18%, color-mix(in srgb, var(--color-accent-5) 66%, transparent), transparent 38%),
+    linear-gradient(115deg, var(--color-neutral-2), color-mix(in srgb, var(--color-accent-3) 50%, var(--color-neutral-1)));
+}
+
+.heroContent {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 64px var(--space-6) 84px;
+}
+
+.eyebrow {
+  margin: 0 0 14px;
+  color: var(--color-accent-11);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  max-width: 800px;
+  margin: 0;
   color: var(--color-neutral-12);
-  margin: 0 0 var(--space-4) 0;
-  letter-spacing: var(--font-letterspacing-0);
+  font-size: clamp(46px, 7vw, 82px);
+  font-weight: 760;
+  letter-spacing: -0.075em;
+  line-height: 0.99;
+}
+
+.hero h1 span {
+  color: var(--color-accent-10);
+}
+
+.intro {
+  max-width: 590px;
+  margin: 24px 0 28px;
+  color: var(--color-neutral-11);
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+.primaryLink {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 20px;
+  padding: 0 18px;
+  border-radius: 7px;
+  color: var(--color-accent-contrast);
+  background: var(--color-accent-9);
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--color-accent-9) 22%, transparent);
+  font-size: 14px;
+  font-weight: 750;
+  text-decoration: none;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.primaryLink:hover {
+  background: var(--color-accent-10);
+  transform: translateY(-1px);
+}
+
+.heroNote {
+  position: absolute;
+  right: max(var(--space-6), calc((100vw - 1188px) / 2));
+  bottom: 30px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-neutral-10);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.noteDivider {
+  width: 24px;
+  height: 1px;
+  background: var(--color-neutral-7);
+}
+
+.showcase {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 72px var(--space-6) 86px;
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-6);
+  margin-bottom: 28px;
+}
+
+.sectionHeading .eyebrow {
+  margin-bottom: 10px;
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 730;
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+}
+
+.sectionHeading > p {
+  max-width: 320px;
+  margin: 0 0 3px;
+  color: var(--color-neutral-10);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.toolGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.toolCard {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-neutral-5);
+  border-radius: 12px;
+  background: var(--color-neutral-1);
+  box-shadow: 0 5px 20px color-mix(in srgb, var(--color-neutral-12) 5%, transparent);
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.toolCard:hover {
+  border-color: var(--color-accent-7);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--color-neutral-12) 9%, transparent);
+  transform: translateY(-2px);
+}
+
+.screenshotLink {
+  display: block;
+  overflow: hidden;
+  border-bottom: 1px solid var(--color-neutral-5);
+  background: var(--color-neutral-3);
+}
+
+.screenshot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.cardContent {
+  padding: 20px 20px 19px;
+}
+
+.category {
+  margin: 0 0 7px;
+  color: var(--color-accent-11);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.cardContent h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+
+.description {
+  min-height: 63px;
+  margin: 9px 0 15px;
+  color: var(--color-neutral-10);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.cardLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-accent-11);
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.cardLink:hover,
+.headerLink:hover,
+.footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer {
+  min-height: 68px;
+  border-top: 1px solid var(--color-neutral-5);
+  color: var(--color-neutral-9);
+  font-size: 12px;
+}
+
+.footer a {
+  color: var(--color-neutral-10);
+  font-size: 12px;
+}
+
+.primaryLink:focus-visible,
+.header a:focus-visible,
+.screenshotLink:focus-visible,
+.cardLink:focus-visible,
+.footer a:focus-visible {
+  outline: 3px solid var(--color-accent-8);
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .toolGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .sectionHeading {
+    align-items: start;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  .header,
+  .footer {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+
+  .hero {
+    min-height: 410px;
+  }
+
+  .heroContent {
+    padding: 56px var(--space-4) 92px;
+  }
+
+  .intro {
+    font-size: 15px;
+  }
+
+  .heroNote {
+    right: var(--space-4);
+    left: var(--space-4);
+    justify-content: flex-end;
+    font-size: 10px;
+  }
+
+  .showcase {
+    padding: 54px var(--space-4) 64px;
+  }
+
+  .toolGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .description {
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primaryLink,
+  .toolCard {
+    transition: none;
+  }
 }

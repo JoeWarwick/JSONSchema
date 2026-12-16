@@ -18,6 +18,8 @@ export interface ErdGraph {
   layoutMeta?: ErdLayoutMeta;
 }
 
+export const MINIMUM_ERD_TABLE_GAP = 10;
+
 export interface ErdLayoutMeta {
   candidateCrossings: number;
   finalCrossings: number;
@@ -28,6 +30,28 @@ export interface ErdLayoutMeta {
 
 export const tableWidth = (table: ErdTable): number => Math.max(240, Math.min(360, table.name.length * 10 + 80));
 export const tableHeight = (table: ErdTable): number => 52 + Math.max(1, table.columns.length) * 26 + (table.navigations.length > 0 ? 34 : 0);
+
+export function hasMinimumErdTableGap(
+  nodes: Node<ErdTableNodeData>[],
+  minimumGap = MINIMUM_ERD_TABLE_GAP,
+): boolean {
+  for (let i = 0; i < nodes.length; i += 1) {
+    for (let j = i + 1; j < nodes.length; j += 1) {
+      const a = nodes[i];
+      const b = nodes[j];
+      const horizontalGap = Math.max(
+        b.position.x - (a.position.x + tableWidth(a.data.table)),
+        a.position.x - (b.position.x + tableWidth(b.data.table)),
+      );
+      const verticalGap = Math.max(
+        b.position.y - (a.position.y + tableHeight(a.data.table)),
+        a.position.y - (b.position.y + tableHeight(b.data.table)),
+      );
+      if (horizontalGap < minimumGap && verticalGap < minimumGap) return false;
+    }
+  }
+  return true;
+}
 
 export function positionForDirection(dx: number, dy: number): Position {
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? Position.Right : Position.Left;

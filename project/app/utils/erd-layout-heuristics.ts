@@ -1,6 +1,6 @@
 import type { Edge, Node } from 'reactflow';
 import type { ErdRelationshipEdgeData, ErdTableNodeData } from './erd-graph-core';
-import { countEdgeCrossings, totalEdgeLength } from './erd-graph-core';
+import { countEdgeCrossings, hasMinimumErdTableGap, totalEdgeLength } from './erd-graph-core';
 
 export function optimizeByAxisSwaps(
   initialNodes: Node<ErdTableNodeData>[],
@@ -26,7 +26,7 @@ export function optimizeByAxisSwaps(
         b.position[axis] = temp;
 
         const candidateScore = countEdgeCrossings(nodes, edges) * 1_000_000 + totalEdgeLength(nodes, edges);
-        if (candidateScore + 0.001 < bestScore) {
+        if (candidateScore + 0.001 < bestScore && hasMinimumErdTableGap(nodes)) {
           bestScore = candidateScore;
           improved = true;
         } else {
@@ -77,7 +77,7 @@ export function optimizeByGlobalNodeSwaps(
           }
 
           const candidateScore = countEdgeCrossings(nodes, edges) * 1_000_000 + totalEdgeLength(nodes, edges);
-          if (candidateScore + 0.001 < bestScore) {
+          if (candidateScore + 0.001 < bestScore && hasMinimumErdTableGap(nodes)) {
             bestScore = candidateScore;
             improved = true;
           } else {

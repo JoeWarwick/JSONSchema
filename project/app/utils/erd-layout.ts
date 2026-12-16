@@ -1,7 +1,7 @@
 import dagre from 'dagre';
 import type { Node } from 'reactflow';
 import type { ErdGraph, ErdLayoutMeta, ErdTableNodeData } from './erd-graph-core';
-import { countEdgeCrossings, distanceFromPositions, tableHeight, tableWidth } from './erd-graph-core';
+import { countEdgeCrossings, distanceFromPositions, hasMinimumErdTableGap, tableHeight, tableWidth } from './erd-graph-core';
 import { applyIlpRankUntangle } from './erd-layout-ilp';
 import { optimizeByAxisSwaps, optimizeByGlobalNodeSwaps } from './erd-layout-heuristics';
 
@@ -213,7 +213,7 @@ export function layoutErdGraph(graph: ErdGraph, options?: LayoutErdGraphOptions)
     const ilpResult = applyIlpRankUntangle(chosen.nodes, graph.edges, chosen.ranks, chosen.rankdir);
     ilpAttempted = ilpResult.attempted;
     ilpStatus = ilpResult.status;
-    if (ilpResult.nodes) {
+    if (ilpResult.nodes && hasMinimumErdTableGap(ilpResult.nodes)) {
       const ilpCrossings = countEdgeCrossings(ilpResult.nodes, graph.edges);
       if (ilpCrossings <= chosen.crossings) {
         ilpApplied = true;
@@ -242,7 +242,9 @@ export function layoutErdGraph(graph: ErdGraph, options?: LayoutErdGraphOptions)
   const spacedNodes = scaleNodePositions(chosen.nodes, options?.spacingScale ?? 1);
   const verticallySpreadNodes = spreadVerticalCrowding(spacedNodes, options?.minVerticalGap ?? 0);
   const spreadCrossings = countEdgeCrossings(verticallySpreadNodes, graph.edges);
-  const finalNodes = spreadCrossings <= chosen.crossings ? verticallySpreadNodes : spacedNodes;
+  const finalNodes = hasMinimumErdTableGap(verticallySpreadNodes) && spreadCrossings <= chosen.crossings
+    ? verticallySpreadNodes
+    : spacedNodes;
   chosen = {
     ...chosen,
     nodes: finalNodes,
