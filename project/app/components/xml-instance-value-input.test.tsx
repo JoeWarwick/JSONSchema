@@ -1,5 +1,5 @@
 import { describe, it } from 'node:test';
-import { assertCalledWith, assertDom, mockFunction, stringMatching } from '~/test/node-test-helpers';
+import { assertCalledWith, assertDom, assertEqual, mockFunction, stringMatching } from '~/test/node-test-helpers';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderSimpleValueInput } from './xml-instance-value-input';
 
@@ -28,6 +28,14 @@ describe('renderSimpleValueInput schema widgets', () => {
     render(renderSimpleValueInput('url', 'text', 'https://example.test', mockFunction()));
 
     assertDom(screen.getByDisplayValue('https://example.test'), 'attribute', ['type', 'url'], false);
+  });
+
+  it('allows the date picker to inherit the active color scheme', () => {
+    render(renderSimpleValueInput(null, 'date', '2026-12-14', mockFunction()));
+    const input = screen.getByDisplayValue('2026-12-14');
+
+    assertDom(input, 'attribute', ['type', 'date'], false);
+    assertEqual((input as HTMLInputElement).style.colorScheme, '', false, false);
   });
 
   it('validates URL widget values against the HTTP(S) pattern', () => {

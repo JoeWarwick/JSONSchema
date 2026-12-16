@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { readPreferredLocale } from '../i18n/intl';
 import { HtmlEditor } from './HtmlEditor';
+import styles from './xml-instance-value-input.module.css';
 
 const COUNTRY_CODES = [
   'US', 'GB', 'CA', 'AU', 'NZ', 'IE', 'FR', 'DE', 'ES', 'IT', 'NL', 'BE',
@@ -197,10 +198,17 @@ export function renderSimpleValueInput(
   }
 
   if (htmlInputType !== 'color') {
+    const isDateTimeControl = htmlInputType === 'date'
+      || htmlInputType === 'datetime-local'
+      || htmlInputType === 'month'
+      || htmlInputType === 'week'
+      || htmlInputType === 'time';
+
     return (
       <input
         data-testid={testId}
         type={htmlInputType}
+        className={isDateTimeControl ? styles.dateTimeInput : undefined}
         value={textValue}
         onChange={(event) => onValueChange(event.target.value)}
         style={{ flex: 1, maxWidth: 200, padding: '6px 8px', border: '1px solid #ddd', borderRadius: 3, fontSize: 12 }}
